@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Katzenparadies</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#FFF8F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16121A" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Katzenparadies">
+<meta name="description" content="Michelles privates Katzen-Fotobuch.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Begrüßung beim allerersten Start -->
+<section id="willkommen" class="vollbild" hidden>
+  <div class="willkommen-inhalt">
+    <div class="willkommen-emoji">🐾</div>
+    <h1>Willkommen in deinem<br>Katzenparadies</h1>
+    <p class="gruss-name">Michelle</p>
+    <p class="willkommen-text">
+      Hier sammelst du jede Katze, die du in der Nachbarschaft triffst.
+      Foto dazu, Name dazu — fertig.
+    </p>
+    <p class="willkommen-absender">Gebaut von Papa 💛</p>
+    <button class="knopf knopf-gross" id="willkommen-los">Los geht's</button>
+  </div>
+</section>
+
+<!-- Zuhause festlegen -->
+<section id="zuhause-einrichten" class="vollbild" hidden>
+  <div class="willkommen-inhalt">
+    <div class="willkommen-emoji">🏡</div>
+    <h1>Wo ist dein Zuhause?</h1>
+    <p class="willkommen-text">
+      Damit dein Katzenbuch weiß, welche Katze am nächsten wohnt.
+      Am besten machst du das einmal zu Hause.
+    </p>
+    <button class="knopf knopf-gross" id="zuhause-standort">Ich bin gerade zu Hause</button>
+    <button class="knopf knopf-leise" id="zuhause-spaeter">Mache ich später</button>
+    <p class="hinweis" id="zuhause-hinweis" hidden></p>
+  </div>
+</section>
+
+<!-- Hauptansicht -->
+<main id="haupt" hidden>
+
+  <!-- ---------- Bereich: Katzenbuch ---------- -->
+  <section class="bereich" id="bereich-buch">
+    <header class="kopf">
+      <div>
+        <p class="kopf-gruss" id="kopf-gruss">Hallo Michelle!</p>
+        <h1 class="kopf-titel">Katzenparadies</h1>
+      </div>
+      <button class="kopf-knopf" id="knopf-ansicht" aria-label="Ansicht wechseln">📖</button>
+    </header>
+
+    <p class="zaehler" id="zaehler">Noch keine Katze</p>
+
+    <nav class="sortierung" id="sortierung" aria-label="Sortierung">
+      <button class="pille pille-aktiv" data-sort="entfernung">Entfernung</button>
+      <button class="pille" data-sort="zuletzt">Zuletzt gesehen</button>
+      <button class="pille" data-sort="name">Name</button>
+      <button class="pille" data-sort="sichtungen">Sichtungen</button>
+    </nav>
+
+    <div id="raster" class="raster"></div>
+    <div id="buch" class="buch" hidden></div>
+
+    <div id="leer" class="leer" hidden>
+      <div class="leer-pfote">🐈‍⬛</div>
+      <p class="leer-spruch">Noch keine Katze im Paradies.<br>Los, raus mit dir!</p>
+      <p class="leer-quelle">— Blacky</p>
+    </div>
+  </section>
+
+  <!-- ---------- Bereich: Karte ---------- -->
+  <section class="bereich" id="bereich-karte" hidden>
+    <header class="kopf">
+      <div>
+        <p class="kopf-gruss">Wo wohnen sie?</p>
+        <h1 class="kopf-titel">Karte</h1>
+      </div>
+      <button class="kopf-knopf" id="knopf-karte-zentrieren" aria-label="Alles zeigen">🎯</button>
+    </header>
+    <div class="karte-rahmen"><div id="karte-flaeche"></div></div>
+    <p class="karte-legende" id="karte-legende"></p>
+  </section>
+
+  <!-- ---------- Bereich: Michelle ---------- -->
+  <section class="bereich" id="bereich-michelle" hidden>
+    <header class="kopf">
+      <div>
+        <p class="kopf-gruss">Das bist du</p>
+        <h1 class="kopf-titel">Michelle</h1>
+      </div>
+    </header>
+    <div class="bereich-inhalt">
+      <div class="info-karte">
+        <p class="info-titel">Deine Sammlung</p>
+        <p class="info-wert" id="michelle-sammlung">noch leer</p>
+      </div>
+      <div class="info-karte">
+        <p class="info-titel">Deine Abzeichen</p>
+        <p class="info-wert" id="abzeichen-zahl">noch keine</p>
+        <div class="vitrine" id="vitrine"></div>
+      </div>
+
+      <div class="info-karte">
+        <p class="info-titel">Dein Katzen-Monat</p>
+        <p class="info-wert" id="rueckblick-stand">noch nichts gesammelt</p>
+        <div class="miau-reihe" style="margin-top:12px">
+          <button class="knopf knopf-klein" id="rueckblick-zeigen">Rückblick ansehen</button>
+          <button class="knopf knopf-leise knopf-klein" id="kino-starten">🍿 Katzenkino</button>
+        </div>
+      </div>
+
+      <div class="info-karte">
+        <p class="info-titel">Dein Zuhause</p>
+        <p class="info-wert" id="einst-zuhause">noch nicht festgelegt</p>
+        <button class="knopf knopf-klein" id="einst-zuhause-neu">Neu festlegen</button>
+      </div>
+      <div class="info-karte">
+        <p class="info-titel">Speicher</p>
+        <p class="info-wert" id="einst-speicher">wird geprüft …</p>
+      </div>
+      <div class="info-karte" id="karte-videos" hidden>
+        <p class="info-titel">Videos</p>
+        <p class="info-wert" id="video-zaehler">keine</p>
+        <div class="ampel"><div class="ampel-fuellung" id="ampel-fuellung"></div></div>
+        <p class="info-text" id="video-hinweis"></p>
+        <button class="knopf knopf-klein" id="videos-aufraeumen">Nur die Miez-Momente behalten</button>
+      </div>
+      <div class="info-karte">
+        <p class="info-titel">Sicherung</p>
+        <p class="info-wert" id="sicherung-stand">noch keine gemacht</p>
+        <p class="info-text">
+          Packt alle Katzen, Fotos und Miez-Momente in eine einzige Datei. Leg
+          sie in „Dateien" oder iCloud — daraus kommt alles zurück, auch auf
+          einem neuen Handy.
+        </p>
+        <div class="miau-reihe" style="margin-top:12px">
+          <button class="knopf knopf-klein" id="sicherung-machen">Sicherung speichern</button>
+          <button class="knopf knopf-leise knopf-klein" id="sicherung-laden">Sicherung laden</button>
+        </div>
+        <p class="info-text" id="sicherung-hinweis" hidden></p>
+      </div>
+
+      <div class="info-karte info-karte-ruhig" id="karte-installieren" hidden>
+        <p class="info-titel">Aufs Handy legen</p>
+        <p class="info-text">
+          Tippe unten in Safari auf <strong>Teilen</strong> und dann auf
+          <strong>„Zum Home-Bildschirm"</strong>. Danach hat dein Katzenparadies
+          ein eigenes Symbol, startet im Vollbild und funktioniert auch ohne
+          Internet.
+        </p>
+      </div>
+
+      <div class="info-karte info-karte-ruhig" id="karte-datenschutz">
+        <p class="info-titel">Deine Sachen bleiben bei dir</p>
+        <p class="info-text">
+          Deine Fotos, Videos und Katzen liegen nur auf deinem iPhone. Sie werden
+          nirgendwohin geschickt, es gibt keine Werbung, kein Konto und niemand
+          kann mitlesen.
+        </p>
+        <p class="info-text" style="margin-top:10px">
+          Eine Ausnahme, damit du sie kennst: Für das Kartenbild und den
+          Straßennamen fragt die App bei OpenStreetMap nach. Dorthin geht nur ein
+          Punkt auf der Landkarte — nie ein Foto und nie, wer du bist. Im
+          Flugmodus fragt die App gar nichts und zeigt die Punkte trotzdem.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <button class="plus" id="knopf-plus" aria-label="Katze hinzufügen">+</button>
+
+  <nav class="leiste" id="leiste" aria-label="Bereiche">
+    <button class="leiste-knopf leiste-aktiv" data-bereich="buch"><span>🐾</span>Buch</button>
+    <button class="leiste-knopf" data-bereich="karte"><span>🗺</span>Karte</button>
+    <button class="leiste-knopf" data-bereich="michelle"><span>⭐️</span>Michelle</button>
+  </nav>
+</main>
+
+<!-- Katze anlegen -->
+<div id="anlegen" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2>Neue Katze</h2>
+
+    <div class="vorschau-rahmen">
+      <img id="anlegen-vorschau" class="vorschau" alt="">
+      <div class="ort-band" id="anlegen-ort">Ort wird gesucht …</div>
+    </div>
+    <button class="knopf knopf-leise knopf-breit" id="anlegen-ort-setzen">Ort auf der Karte setzen</button>
+
+    <label class="feld">
+      <span class="feld-titel">Wie heißt sie?</span>
+      <input id="anlegen-name" type="text" placeholder="z. B. Minka" maxlength="30" autocomplete="off">
+    </label>
+
+    <div class="feld">
+      <span class="feld-titel">Fellfarbe</span>
+      <div class="chips" id="anlegen-fell"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Erkennungszeichen</span>
+      <div class="chips chips-emoji" id="anlegen-emoji"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Stimmung</span>
+      <div class="chips" id="anlegen-filter"></div>
+    </div>
+
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="anlegen-abbrechen">Abbrechen</button>
+      <button class="knopf" id="anlegen-speichern">Ins Buch!</button>
+    </div>
+  </div>
+</div>
+
+<!-- Steckbrief -->
+<div id="steckbrief" class="blatt" hidden>
+  <div class="blatt-inhalt" id="steckbrief-inhalt"></div>
+</div>
+
+<!-- Steckbrief bearbeiten -->
+<div id="bearbeiten" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2 id="bearbeiten-titel">Steckbrief</h2>
+
+    <label class="feld">
+      <span class="feld-titel">Name</span>
+      <input id="bearbeiten-name" type="text" maxlength="30" autocomplete="off">
+    </label>
+
+    <label class="feld">
+      <span class="feld-titel">Spitzname</span>
+      <input id="bearbeiten-spitzname" type="text" maxlength="30" placeholder="z. B. Herr Bürgermeister" autocomplete="off">
+    </label>
+
+    <div class="feld">
+      <span class="feld-titel">Erkennungszeichen</span>
+      <div class="chips chips-emoji" id="bearbeiten-emoji"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Fellfarbe</span>
+      <div class="chips" id="bearbeiten-fell"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Augenfarbe</span>
+      <div class="chips" id="bearbeiten-augen"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Wie alt ungefähr?</span>
+      <div class="chips" id="bearbeiten-alter"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Schmuse-Faktor</span>
+      <div class="pfoten-wahl" id="bearbeiten-schmuse"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Halsband?</span>
+      <div class="chips" id="bearbeiten-halsband"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Wie ist sie so? (mehrere möglich)</span>
+      <div class="chips" id="bearbeiten-charakter"></div>
+    </div>
+
+    <label class="feld">
+      <span class="feld-titel">Wohnt wahrscheinlich bei</span>
+      <input id="bearbeiten-wohnt" type="text" maxlength="60" placeholder="z. B. dem Haus mit der roten Tür" autocomplete="off">
+    </label>
+
+    <div class="feld">
+      <span class="feld-titel">Kartendesign</span>
+      <div class="chips" id="bearbeiten-design"></div>
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Wie klingt sie?</span>
+      <div class="miau-reihe">
+        <button class="knopf knopf-klein" id="miau-aufnehmen">🎙 Miau aufnehmen</button>
+        <button class="knopf knopf-leise knopf-klein" id="miau-anhoeren" hidden>🔊 Anhören</button>
+        <button class="knopf knopf-leise knopf-klein" id="miau-weg" hidden>Löschen</button>
+      </div>
+      <p class="info-text" id="miau-stand">Noch keine Aufnahme.</p>
+    </div>
+
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="bearbeiten-abbrechen">Zurück</button>
+      <button class="knopf" id="bearbeiten-speichern">Merken</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ort von Hand setzen -->
+<div id="ort-setzen" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2>Wo war das?</h2>
+    <p class="blatt-text">Tippe auf die Karte, wo du die Katze gesehen hast.</p>
+    <div class="karte-rahmen karte-rahmen-klein"><div id="ort-karte"></div></div>
+    <p class="ort-ergebnis" id="ort-ergebnis">Noch nichts ausgewählt</p>
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="ort-abbrechen">Abbrechen</button>
+      <button class="knopf" id="ort-uebernehmen">Passt</button>
+    </div>
+  </div>
+</div>
+
+<!-- Monats-Rückblick als Collage -->
+<div id="rueckblick" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2 id="rueckblick-titel">Dein Katzen-Monat</h2>
+    <img id="rueckblick-bild" class="rueckblick-bild" alt="Collage deiner Katzen aus diesem Monat">
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="rueckblick-zu">Schließen</button>
+      <a class="knopf knopf-abladen" id="rueckblick-sichern" download="katzen-monat.jpg">Als Bild sichern</a>
+    </div>
+  </div>
+</div>
+
+<!-- Katzenkino -->
+<div id="kino" class="vollbild-dunkel" hidden>
+  <img id="kino-bild" class="kino-bild" alt="">
+  <p class="kino-name" id="kino-name"></p>
+  <button class="knopf knopf-leise" id="kino-zu">Fertig</button>
+</div>
+
+<!-- Abzeichen-Jubel -->
+<div id="jubel" class="jubel" hidden>
+  <div class="jubel-karte">
+    <div class="jubel-emoji" id="jubel-emoji">🐾</div>
+    <p class="jubel-oben">Michelle, ein Abzeichen!</p>
+    <p class="jubel-titel" id="jubel-titel"></p>
+    <button class="knopf" id="jubel-zu">Juhu!</button>
+  </div>
+</div>
+
+<!-- Sticker aufs Foto kleben -->
+<div id="sticker-blatt" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2>Sticker aufkleben</h2>
+    <p class="blatt-text">Tippe einen Sticker an, dann zieh ihn auf dem Foto an die richtige Stelle.</p>
+
+    <div class="sticker-buehne" id="sticker-buehne">
+      <img id="sticker-foto" alt="">
+    </div>
+
+    <div class="sticker-werkzeuge" id="sticker-werkzeuge" hidden>
+      <button class="werkzeug" data-tun="kleiner" aria-label="Kleiner">−</button>
+      <button class="werkzeug" data-tun="groesser" aria-label="Größer">+</button>
+      <button class="werkzeug" data-tun="drehen" aria-label="Drehen">↻</button>
+      <button class="werkzeug werkzeug-weg" data-tun="weg" aria-label="Entfernen">✕</button>
+    </div>
+
+    <div class="chips chips-emoji" id="sticker-auswahl"></div>
+
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="sticker-abbrechen">Abbrechen</button>
+      <button class="knopf" id="sticker-fertig">Fertig</button>
+    </div>
+  </div>
+</div>
+
+<!-- Schönsten Moment aus einem Video wählen -->
+<div id="moment-waehlen" class="blatt" hidden>
+  <div class="blatt-inhalt">
+    <div class="blatt-griff"></div>
+    <h2>Wähl den schönsten Moment</h2>
+    <p class="blatt-text">Schieb hin und her, bis die Katze am besten aussieht. Die drei Sekunden ab dort werden dein Miez-Moment.</p>
+
+    <div class="vorschau-rahmen">
+      <img id="moment-vorschau" class="vorschau" alt="">
+      <div class="ort-band" id="moment-zeit">Sekunde 0</div>
+    </div>
+
+    <input type="range" id="moment-schieber" class="schieber" min="0" max="100" value="0" step="1"
+           aria-label="Startzeitpunkt des Miez-Moments">
+
+    <div class="blatt-knoepfe">
+      <button class="knopf knopf-leise" id="moment-abbrechen">Abbrechen</button>
+      <button class="knopf" id="moment-fertig">Passt</button>
+    </div>
+  </div>
+</div>
+
+<!-- Originalvideo im Vollbild -->
+<div id="video-schau" class="vollbild-dunkel" hidden>
+  <video id="video-spieler" controls playsinline></video>
+  <button class="knopf knopf-leise" id="video-zu">Fertig</button>
+</div>
+
+<!-- Verstecktes Dateifeld für Fotos und Videos -->
+<input type="file" id="datei-eingabe" accept="image/*,video/*" hidden>
+
+<!-- Verstecktes Dateifeld für die Sicherung -->
+<input type="file" id="sicherung-eingabe" accept=".zip,application/zip" hidden>
+
+<!-- Unsichtbarer Link, über den die Sicherung heruntergeladen wird -->
+<a id="sicherung-abladen" hidden></a>
+
+<!-- Kurznachrichten (Blacky & Co.) -->
+<div id="blacky" class="blacky" hidden>
+  <svg class="blacky-kater" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M10 26 L14 8 L28 20 Z" fill="#1B141F"/>
+    <path d="M54 26 L50 8 L36 20 Z" fill="#1B141F"/>
+    <ellipse cx="32" cy="36" rx="26" ry="23" fill="#1B141F"/>
+    <ellipse cx="22" cy="33" rx="4.5" ry="6" fill="#7BE0A8"/>
+    <ellipse cx="42" cy="33" rx="4.5" ry="6" fill="#7BE0A8"/>
+    <ellipse cx="22" cy="33" rx="1.6" ry="4.5" fill="#12210F"/>
+    <ellipse cx="42" cy="33" rx="1.6" ry="4.5" fill="#12210F"/>
+    <path d="M28 44 L36 44 L32 49 Z" fill="#FF6B9D"/>
+    <g stroke="#6E6675" stroke-width="1.6" stroke-linecap="round" opacity=".8">
+      <path d="M8 38 L1 36"/><path d="M8 43 L1 45"/>
+      <path d="M56 38 L63 36"/><path d="M56 43 L63 45"/>
+    </g>
+  </svg>
+  <span id="blacky-text"></span>
+</div>
+
+<div id="lader" class="lader" hidden><div class="lader-ring"></div><p id="lader-text">Moment …</p></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
