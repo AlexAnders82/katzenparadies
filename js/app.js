@@ -26,6 +26,13 @@ const GESCHLECHT = [
   { id: null, zeichen: '🤷', wort: 'weiß ich noch nicht', zusatz: '' },
 ];
 
+// Hell ist der Startwert der App. Dunkel gibt es nur, wenn Michelle es selbst
+// wählt — die App folgt bewusst NICHT automatisch dem iPhone-Systemmodus.
+const DESIGN = [
+  { id: 'hell', zeichen: '☀️', wort: 'Hell' },
+  { id: 'dunkel', zeichen: '🌙', wort: 'Dunkel' },
+];
+
 // Erkennungszeichen — ausgewählt danach, was ein Kind auf dem Roller im
 // Vorbeifahren wirklich sieht und was eine Katze beim nächsten Mal
 // wiedererkennbar macht. Emoji UND Wort, weil ein Emoji allein zu viel Deutung
@@ -194,6 +201,7 @@ const zustand = {
   kinoGesehen: false,
   speicherGeschuetzt: null,
   sicherungAm: null,
+  design: 'hell',
 };
 
 const karten = { uebersicht: null, wahl: null };
@@ -2041,6 +2049,38 @@ async function videosAufraeumen() {
 }
 
 // ---------------------------------------------------------------------------
+// Hell oder dunkel — Michelle entscheidet, nicht das iPhone
+// ---------------------------------------------------------------------------
+
+// Setzt data-theme auf <html> (steuert alle Farben über CSS-Variablen, siehe
+// styles.css) und passt die Statusleisten-Farbe an, damit sie zum Rest passt.
+function designAnwenden(modus) {
+  document.documentElement.dataset.theme = modus === 'dunkel' ? 'dark' : '';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', modus === 'dunkel' ? '#16121A' : '#FFF8F2');
+}
+
+async function designWaehlen(modus) {
+  zustand.design = modus;
+  designAnwenden(modus);
+  await einstellungen.setzen('design', modus);
+}
+
+function designWahlZeichnen() {
+  const behaelter = $('#design-wahl');
+  behaelter.innerHTML = '';
+  for (const eintrag of DESIGN) {
+    const knopf = document.createElement('button');
+    knopf.type = 'button';
+    knopf.className = 'ausweis-feld' + (eintrag.id === zustand.design ? ' ausweis-gewaehlt' : '');
+    knopf.innerHTML = `<span class="ausweis-zeichen">${eintrag.zeichen}</span>
+      <span class="ausweis-wort">${eintrag.wort}</span>`;
+    knopf.addEventListener('click', () => { designWaehlen(eintrag.id); designWahlZeichnen(); });
+    behaelter.appendChild(knopf);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Eigenes Hintergrundbild — bleibt auf dem Gerät
 // ---------------------------------------------------------------------------
 //
@@ -2116,6 +2156,7 @@ function sicherungsErinnerung() {
 }
 
 async function michelleZeichnen() {
+  designWahlZeichnen();
   const anzahl = zustand.katzen.length;
   const sichtungsZahl = zustand.sichtungen.length;
   $('#michelle-sammlung').textContent = anzahl === 0
@@ -2399,6 +2440,9 @@ async function start() {
   for (const pille of document.querySelectorAll('#sortierung .pille')) {
     pille.classList.toggle('pille-aktiv', pille.dataset.sort === zustand.sortierung);
   }
+
+  zustand.design = await einstellungen.holen('design', 'hell');
+  designAnwenden(zustand.design);
 
   hintergrundAnwenden(await einstellungen.holen('hintergrundBild', null));
 

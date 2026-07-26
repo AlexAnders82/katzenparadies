@@ -18,18 +18,25 @@
   --radius: 24px;
   --radius-klein: 16px;
   --feder: cubic-bezier(.34, 1.56, .64, 1);
+  --kachel-grund: #E8E0D6;
+  --lader-schleier: rgba(255, 248, 242, .84);
+  --hintergrund-schleier: rgba(255, 248, 242, .82);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --creme: #16121A;
-    --karte: #221B29;
-    --tinte: #F6EFF8;
-    --tinte-leise: #A497AE;
-    --linie: #322939;
-    --schatten: 0 6px 20px rgba(0, 0, 0, .4);
-    --schatten-hoch: 0 14px 40px rgba(0, 0, 0, .55);
-  }
+/* Hell ist der Startwert — unabhängig davon, was das iPhone systemweit
+   eingestellt hat. Michelle entscheidet selbst über den Umschalter im
+   Bereich „Michelle" (setzt data-theme="dark" auf <html>, siehe app.js). */
+:root[data-theme="dark"] {
+  --creme: #16121A;
+  --karte: #221B29;
+  --tinte: #F6EFF8;
+  --tinte-leise: #A497AE;
+  --linie: #322939;
+  --schatten: 0 6px 20px rgba(0, 0, 0, .4);
+  --schatten-hoch: 0 14px 40px rgba(0, 0, 0, .55);
+  --kachel-grund: #2A2430;
+  --lader-schleier: rgba(22, 18, 26, .88);
+  --hintergrund-schleier: rgba(22, 18, 26, .84);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -376,10 +383,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   height: 100%;
   overflow: hidden;
   touch-action: none;
-  background: #E8E0D6;
+  background: var(--kachel-grund);
   cursor: grab;
 }
-@media (prefers-color-scheme: dark) { .karte { background: #2A2430; } }
 
 .karte-kacheln, .karte-pins, .karte-ringe { position: absolute; inset: 0; }
 .karte-pins, .karte-ringe { pointer-events: none; }
@@ -752,12 +758,8 @@ body.mit-hintergrund::after {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: rgba(255, 248, 242, .82);
+  background: var(--hintergrund-schleier);
 }
-@media (prefers-color-scheme: dark) {
-  body.mit-hintergrund::after { background: rgba(22, 18, 26, .84); }
-}
-
 .blatt-knoepfe { display: flex; gap: 10px; margin-top: 26px; }
 .blatt-knoepfe .knopf { flex: 1; }
 .knopf-breit { display: block; width: 100%; margin-top: 10px; }
@@ -1147,7 +1149,7 @@ body.mit-hintergrund::after {
 .lader {
   position: fixed;
   inset: 0;
-  background: rgba(255, 248, 242, .84);
+  background: var(--lader-schleier);
   display: grid;
   place-items: center;
   gap: 14px;
@@ -1156,7 +1158,6 @@ body.mit-hintergrund::after {
   color: var(--tinte);
   font-weight: 700;
 }
-@media (prefers-color-scheme: dark) { .lader { background: rgba(22, 18, 26, .88); } }
 
 .lader-ring {
   width: 44px;

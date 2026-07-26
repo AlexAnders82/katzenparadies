@@ -22,8 +22,8 @@
   base-uri 'none';
   form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#FFF8F2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16121A" media="(prefers-color-scheme: dark)">
+<!-- Startwert hell; app.js setzt den Inhalt um, wenn Michelle auf Dunkel umschaltet. -->
+<meta name="theme-color" content="#FFF8F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Katzenparadies">
@@ -142,6 +142,11 @@
         <p class="info-titel">Dein Zuhause</p>
         <p class="info-wert" id="einst-zuhause">noch nicht festgelegt</p>
         <button class="knopf knopf-klein" id="einst-zuhause-neu">Neu festlegen</button>
+      </div>
+
+      <div class="info-karte">
+        <p class="info-titel">Hell oder dunkel?</p>
+        <div class="ausweis" id="design-wahl"></div>
       </div>
 
       <div class="info-karte">
