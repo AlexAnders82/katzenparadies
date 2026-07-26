@@ -34,6 +34,18 @@ function crc32(bytes) {
 // ZIP schreiben
 // ---------------------------------------------------------------------------
 
+// ZIP speichert Zeit und Datum im Format von MS-DOS: zwei 16-Bit-Zahlen, die
+// Sekunde nur in Zwei-Sekunden-Schritten, das Jahr ab 1980. Ohne diese Angaben
+// zeigt der Finder „1980-00-00" an, und die Datei sieht beschädigt aus.
+function dosZeit(d) {
+  return (d.getHours() << 11) | (d.getMinutes() << 5) | (Math.floor(d.getSeconds() / 2));
+}
+
+function dosDatum(d) {
+  const jahr = Math.max(1980, d.getFullYear());
+  return ((jahr - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+}
+
 function schreibe(view, offset, werte) {
   let o = offset;
   for (const [groesse, wert] of werte) {
@@ -44,11 +56,16 @@ function schreibe(view, offset, werte) {
 }
 
 // eintraege: [{ name, daten: Uint8Array }]
-export function zipSchreiben(eintraege) {
+function zipSchreiben(eintraege) {
   const teile = [];
   const verzeichnis = [];
   let offset = 0;
   const kodierer = new TextEncoder();
+  // Alle Einträge bekommen denselben Zeitstempel — es ist eine Sicherung von
+  // genau diesem Moment.
+  const jetzt = new Date();
+  const zeit = dosZeit(jetzt);
+  const datum = dosDatum(jetzt);
 
   for (const eintrag of eintraege) {
     const name = kodierer.encode(eintrag.name);
@@ -62,7 +79,7 @@ export function zipSchreiben(eintraege) {
       [2, 20],            // benötigte Version
       [2, 0],             // Flags
       [2, 0],             // Methode 0 = ohne Packen
-      [2, 0], [2, 0],     // Zeit, Datum (bewusst leer)
+      [2, zeit], [2, datum],
       [4, summe],
       [4, daten.length], [4, daten.length],
       [2, name.length], [2, 0],
@@ -81,7 +98,7 @@ export function zipSchreiben(eintraege) {
     sv.setUint32(0, 0x02014b50, true);
     schreibe(sv, 4, [
       [2, 20], [2, 20], [2, 0], [2, 0],
-      [2, 0], [2, 0],
+      [2, zeit], [2, datum],
       [4, e.summe],
       [4, e.groesse], [4, e.groesse],
       [2, e.name.length], [2, 0], [2, 0],
@@ -112,7 +129,7 @@ export function zipSchreiben(eintraege) {
 // ZIP lesen
 // ---------------------------------------------------------------------------
 
-export async function zipLesen(blob) {
+async function zipLesen(blob) {
   const puffer = await blob.arrayBuffer();
   const view = new DataView(puffer);
   const bytes = new Uint8Array(puffer);

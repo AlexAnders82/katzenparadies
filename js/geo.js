@@ -138,8 +138,27 @@ export function standortHolen({ timeout = 12000 } = {}) {
       reject(new Error('Dieses Gerät kann keinen Standort bestimmen.'));
       return;
     }
+
+    // Eigene Notbremse. Der `timeout` unten ist eine Bitte an den Browser, keine
+    // Garantie: Bleibt eine Erlaubnis-Frage unbeantwortet, ruft er unter Umständen
+    // gar nichts auf. Ohne diesen Wecker würde die App dann für immer auf dem
+    // Ladebildschirm stehen — mit ihm geht es nach der Wartezeit ohne Ort weiter.
+    let erledigt = false;
+    const wecker = setTimeout(() => {
+      if (erledigt) return;
+      erledigt = true;
+      reject(new Error('Die Standortsuche hat zu lange gedauert.'));
+    }, timeout + 2000);
+
+    const fertig = (tun, wert) => {
+      if (erledigt) return;
+      erledigt = true;
+      clearTimeout(wecker);
+      tun(wert);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      pos => resolve({
+      pos => fertig(resolve, {
         lat: pos.coords.latitude,
         lon: pos.coords.longitude,
         genauigkeit: pos.coords.accuracy,
@@ -150,7 +169,7 @@ export function standortHolen({ timeout = 12000 } = {}) {
           2: 'Der Standort war gerade nicht zu finden. Draußen klappt es besser.',
           3: 'Die Standortsuche hat zu lange gedauert.',
         };
-        reject(new Error(texte[fehler.code] || 'Standort nicht verfügbar.'));
+        fertig(reject, new Error(texte[fehler.code] || 'Standort nicht verfügbar.'));
       },
       { enableHighAccuracy: true, timeout, maximumAge: 30000 },
     );
@@ -162,7 +181,10 @@ export function standortHolen({ timeout = 12000 } = {}) {
 // ---------------------------------------------------------------------------
 
 export function entfernungMeter(a, b) {
-  if (!a || !b || a.lat == null || b.lat == null) return null;
+  // Beide Werte prüfen: Mit lat, aber ohne lon käme NaN heraus, und NaN ist
+  // nicht null — die Anzeige stünde dann auf „NaN m".
+  if (!a || !b) return null;
+  if (a.lat == null || a.lon == null || b.lat == null || b.lon == null) return null;
   const R = 6371000;
   const bogen = grad => (grad * Math.PI) / 180;
   const dLat = bogen(b.lat - a.lat);

@@ -2,7 +2,7 @@
 
 import { katzen, sichtungen, einstellungen, neueId, katzeKomplettLoeschen, alleErsetzen, speicherSichern, speicherBelegung } from './db.js';
 import { exifAuslesen, standortHolen, entfernungMeter, entfernungText, entfernungStufe, ortsnameHolen } from './geo.js';
-import { fotoAufbereiten, blobUrl, urlsFreigeben, groesseText } from './media.js';
+import { fotoAufbereiten, blobUrl, urlsFreigeben, groesseText, bildLaden, bildVerkleinern } from './media.js';
 import { MiniKarte } from './karte.js';
 import { videoLaden, standbild, momentSchneiden, momentAbspieler, momentDauer } from './video.js';
 import { ABZEICHEN, verdiente, abzeichenNach } from './abzeichen.js';
@@ -14,12 +14,52 @@ const VIDEO_PLAETZE = 30;
 const FELLFARBEN = ['getigert', 'schwarz', 'weiß', 'rot', 'grau', 'dreifarbig', 'gefleckt'];
 const AUGENFARBEN = ['grün', 'gelb', 'blau', 'orange', 'zwei Farben'];
 const ALTERSSTUFEN = ['Baby', 'jung', 'erwachsen', 'Oma oder Opa'];
-const HALSBAND = ['ohne Halsband', 'mit Halsband'];
 const CHARAKTER = ['neugierig', 'scheu', 'frech', 'faul', 'redselig', 'Jäger', 'Bauchklatscher'];
 const EMOJIS = ['🐱', '🐈', '🐈‍⬛', '😺', '😻', '🙀', '👑', '⭐️'];
 
-// Filter mit Namen statt Schiebereglern — Regler überfordern, Namen nicht.
-const FILTER = ['Original', 'Sonnenkatze', 'Regentag', 'Detektiv', 'Zuckerwatte'];
+// „Kater" heißt männlich — das wissen viele Kinder nicht, also steht es dabei.
+// „weiß ich noch nicht" ist gleichwertig: Bei einer fremden Katze sieht man es
+// nicht, und das darf kein Makel sein.
+const GESCHLECHT = [
+  { id: 'katze', zeichen: '♀', wort: 'Katze', zusatz: 'ein Mädchen' },
+  { id: 'kater', zeichen: '♂', wort: 'Kater', zusatz: 'ein Junge' },
+  { id: null, zeichen: '🤷', wort: 'weiß ich noch nicht', zusatz: '' },
+];
+
+// Erkennungszeichen — ausgewählt danach, was ein Kind auf dem Roller im
+// Vorbeifahren wirklich sieht und was eine Katze beim nächsten Mal
+// wiedererkennbar macht. Emoji UND Wort, weil ein Emoji allein zu viel Deutung
+// verlangt.
+const MERKMALE = [
+  { id: 'flauschig', emoji: '☁️', text: 'flauschig' },
+  { id: 'weissepfoten', emoji: '🧦', text: 'weiße Pfoten' },
+  { id: 'weisserfleck', emoji: '🤍', text: 'weißer Fleck' },
+  { id: 'gesichtsfleck', emoji: '🌙', text: 'Fleck im Gesicht' },
+  { id: 'halsband', emoji: '🎀', text: 'Halsband' },
+  { id: 'gloeckchen', emoji: '🔔', text: 'Glöckchen' },
+  {
+    id: 'ohrkerbe', emoji: '✂️', text: 'Ohr eingekerbt',
+    erklaerung: 'Das machen Tierärzte bei Streunern, damit man sie wiedererkennt.',
+  },
+  { id: 'zweiaugen', emoji: '👀', text: 'zwei Augenfarben' },
+  { id: 'puschelschwanz', emoji: '🧹', text: 'Puschelschwanz' },
+  { id: 'knickschwanz', emoji: '➰', text: 'Knick im Schwanz' },
+  { id: 'baby', emoji: '🍼', text: 'noch ein Baby' },
+  { id: 'kraeftig', emoji: '🍩', text: 'kräftig gebaut' },
+  { id: 'narbe', emoji: '🩹', text: 'Narbe' },
+];
+
+// Foto-Filter. Die `id` ist bewusst der alte Name: `filterKlasse()` bildet die
+// CSS-Klasse über `schluessel()`, damit ergeben alte gespeicherte Werte und
+// diese Kennungen dieselbe Klasse — keine Datenwanderung nötig. Sichtbar ist
+// nur noch der Text, und der sagt, was man sieht.
+const FILTER = [
+  { id: 'Original', emoji: '📷', text: 'So wie es ist' },
+  { id: 'Sonnenkatze', emoji: '☀️', text: 'Sonnig' },
+  { id: 'Regentag', emoji: '🌧', text: 'Wie im Regen' },
+  { id: 'Detektiv', emoji: '🖤', text: 'Schwarz-Weiß' },
+  { id: 'Zuckerwatte', emoji: '💗', text: 'Rosa' },
+];
 const DESIGNS = ['Schlicht', 'Polaroid', 'Sternenhimmel', 'Blümchen', 'Neon', 'Wolle'];
 const STICKER = ['🐾', '💗', '👑', '🐟', '🧶', '⭐️', '🌸', '💤', '🎀', '😻'];
 
@@ -38,6 +78,77 @@ function filterKlasse(sichtung) {
 function designKlasse(katze) {
   const name = katze && katze.kartenDesign;
   return !name || name === 'Schlicht' ? '' : `design-${schluessel(name)}`;
+}
+
+// Findet den Namen aus DESIGNS wieder, egal wie er gespeichert wurde. Ältere
+// Katzen tragen „polaroid" klein geschrieben — ohne diesen Abgleich wäre in der
+// Auswahl kein Design markiert, und Tippen schien wirkungslos.
+function designName(wert) {
+  if (!wert) return 'Schlicht';
+  return DESIGNS.find(d => schluessel(d) === schluessel(wert)) || 'Schlicht';
+}
+
+// ---------------------------------------------------------------------------
+// Namen — freiwillig, nie Pflicht
+// ---------------------------------------------------------------------------
+//
+// Michelle trifft Streuner und Urlaubskatzen; deren Namen kann sie nicht wissen.
+// Statt sie zum Erfinden zu zwingen, schlägt die App etwas vor, das beim
+// Wiedererkennen hilft.
+
+// „schwarz" → „Schwarze", „weiß" → „Weiße". Für alle sieben Fellfarben genügt
+// dieselbe Regel: großschreiben und ein e anhängen.
+function farbAdjektiv(farbe) {
+  const wort = String(farbe || '');
+  if (!wort) return '';
+  return wort.charAt(0).toUpperCase() + wort.slice(1) + 'e';
+}
+
+// Weiblich ist der Standard, weil die ganze App „sie" sagt.
+function istKater(katze) {
+  return katze && katze.geschlecht === 'kater';
+}
+
+function namensVorschlaege({ fellfarbe, geschlecht }, nummer) {
+  const maennlich = geschlecht === 'kater';
+  const liste = [];
+  // Nur die sieben bekannten Farben ergeben einen sauberen Namen. Bei einem
+  // selbst geschriebenen Wort ließe sich die Beugung nicht verlässlich bilden
+  // („silber" → „Silbere"?), also lassen wir diesen Vorschlag dann weg.
+  if (fellfarbe && FELLFARBEN.some(f => gleich(f, fellfarbe))) {
+    liste.push(`${maennlich ? 'Der' : 'Die'} ${farbAdjektiv(fellfarbe)}`);
+  }
+  liste.push(maennlich ? 'Streuner' : 'Streunerin');
+  liste.push(`Katze Nummer ${nummer}`);
+  return liste.slice(0, 3);
+}
+
+// Für die Anzeige. Beim Speichern wird ein leerer Name durch den ersten
+// Vorschlag ersetzt, deshalb ist das hier nur das Netz für Altbestände und
+// beschädigte Sicherungen.
+function anzeigeName(katze) {
+  if (!katze) return '';
+  const name = String(katze.name || '').trim();
+  if (name) return name;
+  if (katze.fellfarbe) {
+    return `${istKater(katze) ? 'Der' : 'Die'} ${farbAdjektiv(katze.fellfarbe)}`;
+  }
+  return 'Katze ohne Namen';
+}
+
+// Vergleicht zwei Bezeichnungen unabhängig von Groß- und Kleinschreibung.
+// Nötig, weil ältere Datensätze Werte kleingeschrieben tragen.
+function gleich(a, b) {
+  return schluessel(a) === schluessel(b);
+}
+
+// Die gewählten Erkennungszeichen als lesbare Liste, „🧦 weiße Pfoten".
+// Berücksichtigt das abgelöste Halsband-Feld alter Datensätze mit.
+function merkmalTexte(katze) {
+  if (!katze) return [];
+  const ids = new Set(katze.merkmale || []);
+  if (katze.halsband) ids.add('halsband');
+  return MERKMALE.filter(m => ids.has(m.id)).map(m => `${m.emoji} ${m.text}`);
 }
 
 // Sticker liegen in relativen Koordinaten (0–1) und passen so in jede Größe.
@@ -147,6 +258,10 @@ function blackySagt(text) {
   const blase = $('#blacky');
   $('#blacky-text').textContent = text;
   blase.classList.remove('blacky-raus');
+  // Steht ein Blatt offen, sitzt die Blase auf seiner Mitte und verdeckt genau
+  // das Feld, um das es geht. Dann geht sie nach oben aus dem Weg.
+  const blattOffen = !!document.querySelector('.blatt:not([hidden]), .vollbild-dunkel:not([hidden])');
+  blase.classList.toggle('blacky-oben', blattOffen);
   zeigen(blase, true);
   clearTimeout(blackyTimer);
   blackyTimer = setTimeout(() => {
@@ -184,6 +299,10 @@ function tageSeit(wert) {
   return Math.floor((Date.now() - new Date(wert).getTime()) / 86400000);
 }
 
+// Pflicht für JEDEN gespeicherten Wert, der in innerHTML landet — auch für
+// scheinbar harmlose wie das Emoji. Die Daten kommen zwar aus festen Listen,
+// aber eine zurückgeholte Sicherung ist eine Datei von außen: Dort kann statt
+// „🐱" auch ein <img onerror=…> stehen.
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, z =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
@@ -277,7 +396,9 @@ function lieblingsplatz(katzeId) {
 
 function sortiereKatzen() {
   const liste = [...zustand.katzen];
-  const nachName = (a, b) => a.name.localeCompare(b.name, 'de');
+  // `|| ''`: Eine Katze ohne Namen kann nur aus einer beschädigten Sicherung
+  // kommen — dann soll die Liste trotzdem stehen, nicht die ganze Ansicht kippen.
+  const nachName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'de');
 
   if (zustand.sortierung === 'name') return liste.sort(nachName);
 
@@ -310,12 +431,13 @@ function karteBauen(katze) {
   const meter = entfernungVonZuhause(katze.id);
   const letzte = letzteSichtung(katze.id);
 
+  const name = anzeigeName(katze);
   const knopf = document.createElement('button');
   knopf.className = 'katzenkarte';
-  knopf.setAttribute('aria-label', `${katze.name} anschauen`);
+  knopf.setAttribute('aria-label', `${name} anschauen`);
 
   const bild = document.createElement('img');
-  bild.alt = katze.name;
+  bild.alt = name;
   bild.loading = 'lazy';
   bild.className = filterKlasse(letzte);
   if (letzte && letzte.miniaturBlob) bild.src = blobUrl(letzte.miniaturBlob);
@@ -324,7 +446,7 @@ function karteBauen(katze) {
   const verlauf = document.createElement('div');
   verlauf.className = 'karte-verlauf';
   verlauf.innerHTML = `
-    <div class="karte-name"><span>${katze.emoji || '🐱'}</span><span>${escapeHtml(katze.name)}</span></div>
+    <div class="karte-name"><span>${escapeHtml(katze.emoji || '🐱')}</span><span>${escapeHtml(name)}</span></div>
     <div class="karte-unten">
       <span class="chip-entfernung chip-${entfernungStufe(meter)}">${entfernungText(meter)}</span>
       <span class="karte-pfoten">${'🐾'.repeat(freundschaft(anzahl).stufe)}</span>
@@ -352,27 +474,33 @@ function buchseiteBauen(katze) {
   const bildRahmen = document.createElement('div');
   bildRahmen.style.position = 'relative';
 
+  const name = anzeigeName(katze);
   const bild = document.createElement('img');
-  bild.alt = katze.name;
+  bild.alt = name;
   bild.className = filterKlasse(letzte);
-  if (letzte) bild.src = blobUrl(letzte.fotoBlob);
+  // Fehlt das große Foto, tut die Kachel es auch. Fehlt beides, bleibt der
+  // Rahmen leer — nur abstürzen darf die Buchseite deswegen nicht.
+  const bildQuelle = letzte && blobUrl(letzte.fotoBlob || letzte.miniaturBlob);
+  if (bildQuelle) bild.src = bildQuelle;
   bildRahmen.appendChild(bild);
   stickerZeichnen(bildRahmen, letzte);
   seite.appendChild(bildRahmen);
   miezMomentAnhaengen(seite, bild, letzte);
 
   const chips = [];
+  if (katze.geschlecht) chips.push(katze.geschlecht === 'kater' ? 'Kater' : 'Katze');
   if (katze.fellfarbe) chips.push(katze.fellfarbe);
   if (katze.augenfarbe) chips.push(`${katze.augenfarbe}e Augen`);
   if (katze.alter) chips.push(katze.alter);
-  if (katze.halsband) chips.push('mit Halsband');
+  for (const merkmal of merkmalTexte(katze)) chips.push(merkmal);
+  if (katze.merkmalFrei) chips.push(katze.merkmalFrei);
   if (katze.schmusefaktor) chips.push('🐾'.repeat(katze.schmusefaktor));
   for (const eigenschaft of katze.charakter || []) chips.push(eigenschaft);
 
   const text = document.createElement('div');
   text.className = 'buchseite-text';
   text.innerHTML = `
-    <div class="buchseite-name"><span>${katze.emoji || '🐱'}</span><span>${escapeHtml(katze.name)}</span></div>
+    <div class="buchseite-name"><span>${escapeHtml(katze.emoji || '🐱')}</span><span>${escapeHtml(name)}</span></div>
     ${katze.spitzname ? `<p class="buchseite-zeile">„${escapeHtml(katze.spitzname)}"</p>` : ''}
     <p class="buchseite-zeile">
       ${entfernungText(meter)} von Zuhause${ort && ort.ortsname ? ' · ' + escapeHtml(ort.ortsname) : ''}
@@ -446,7 +574,7 @@ function zeichneUebersichtsKarte() {
     pins.push({
       lat: ort.lat,
       lon: ort.lon,
-      label: katze.name,
+      label: anzeigeName(katze),
       bildUrl: ort.miniaturBlob ? blobUrl(ort.miniaturBlob) : null,
       emoji: katze.emoji,
       beiKlick: () => steckbriefOeffnen(katze.id),
@@ -587,6 +715,114 @@ function pfotenWahl(behaelter, wert, beiWahl) {
   }
 }
 
+// Fellfarbe: die sieben gängigen zum Antippen, dazu ein Feld zum Selberschreiben.
+// Beides führt in dasselbe Feld — es gibt nur EINE Fellfarbe, egal woher sie kommt.
+// Eine automatische Erkennung aus dem Foto stand hier schon einmal und ist wieder
+// geflogen: An Michelles echtem Foto (schwarzer Kater auf hellen Gehwegplatten)
+// riet sie „gefleckt", weil der helle Untergrund wie eine zweite Fellfarbe aussieht.
+// Ein falscher Vorschlag, den sie womöglich übersieht, ist schlechter als keiner.
+function fellWahl(chipFeld, textFeld, gewaehlt, beiWahl) {
+  const istListenFarbe = FELLFARBEN.some(f => gleich(f, gewaehlt));
+
+  chipsBauen(chipFeld, FELLFARBEN, istListenFarbe ? gewaehlt : null, wert => {
+    textFeld.value = '';          // Chip gewinnt: das eigene Wort verschwindet
+    beiWahl(wert);
+  });
+
+  textFeld.value = gewaehlt && !istListenFarbe ? gewaehlt : '';
+  textFeld.oninput = () => {
+    const eigen = textFeld.value.trim();
+    if (eigen) chipFeld.querySelectorAll('.chip').forEach(c => c.classList.remove('chip-gewaehlt'));
+    beiWahl(eigen || null);
+  };
+}
+
+// Der Ausweis: Katze oder Kater. Drei gleichwertige Felder, eines davon ist
+// „weiß ich noch nicht" — deshalb keine Abwahl nötig, es ist immer eines gesetzt.
+function ausweisWahl(behaelter, gewaehlt, beiWahl) {
+  behaelter.innerHTML = '';
+  for (const eintrag of GESCHLECHT) {
+    const knopf = document.createElement('button');
+    knopf.type = 'button';
+    knopf.className = 'ausweis-feld' + (eintrag.id === gewaehlt ? ' ausweis-gewaehlt' : '');
+    knopf.innerHTML = `<span class="ausweis-zeichen">${eintrag.zeichen}</span>
+      <span class="ausweis-wort">${eintrag.wort}</span>
+      ${eintrag.zusatz ? `<span class="ausweis-zusatz">${eintrag.zusatz}</span>` : ''}`;
+    knopf.addEventListener('click', () => {
+      behaelter.querySelectorAll('.ausweis-feld').forEach(f => f.classList.remove('ausweis-gewaehlt'));
+      knopf.classList.add('ausweis-gewaehlt');
+      beiWahl(eintrag.id);
+    });
+    behaelter.appendChild(knopf);
+  }
+}
+
+// Erkennungszeichen: Emoji und Wort, mehrere möglich. Zu einzelnen Merkmalen
+// gehört eine Erklärung — die erscheint unter der Reihe, sobald es ausgewählt ist.
+function merkmalChips(behaelter, gewaehlte, beiWahl, erklaerungsFeld = null) {
+  const gesetzt = new Set(gewaehlte || []);
+  behaelter.innerHTML = '';
+
+  const erklaerungZeigen = () => {
+    if (!erklaerungsFeld) return;
+    const offen = MERKMALE.filter(m => m.erklaerung && gesetzt.has(m.id));
+    erklaerungsFeld.textContent = offen.map(m => `${m.emoji} ${m.erklaerung}`).join(' ');
+    zeigen(erklaerungsFeld, offen.length > 0);
+  };
+
+  for (const merkmal of MERKMALE) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip chip-merkmal' + (gesetzt.has(merkmal.id) ? ' chip-gewaehlt' : '');
+    chip.innerHTML = `<span class="chip-emoji">${merkmal.emoji}</span>${escapeHtml(merkmal.text)}`;
+    chip.addEventListener('click', () => {
+      if (gesetzt.has(merkmal.id)) { gesetzt.delete(merkmal.id); chip.classList.remove('chip-gewaehlt'); }
+      else { gesetzt.add(merkmal.id); chip.classList.add('chip-gewaehlt'); }
+      erklaerungZeigen();
+      beiWahl([...gesetzt]);
+    });
+    behaelter.appendChild(chip);
+  }
+  erklaerungZeigen();
+}
+
+// Foto-Filter zum Ansehen statt zum Lesen: Jede Kachel zeigt Michelles eigenes
+// Foto mit genau diesem Filter. Sie wählt, was ihr gefällt, ohne ein Wort deuten
+// zu müssen. Alle Kacheln teilen dieselbe Bildadresse — kein zusätzlicher Speicher.
+function filterChips(behaelter, bildUrl, gewaehlt, beiWahl) {
+  behaelter.innerHTML = '';
+  for (const eintrag of FILTER) {
+    const knopf = document.createElement('button');
+    knopf.type = 'button';
+    knopf.className = 'filterkachel' + (gleich(eintrag.id, gewaehlt) ? ' filterkachel-gewaehlt' : '');
+
+    const rahmen = document.createElement('div');
+    rahmen.className = 'filterkachel-bild';
+    if (bildUrl) {
+      const bild = document.createElement('img');
+      bild.src = bildUrl;
+      bild.alt = '';
+      bild.className = eintrag.id === 'Original' ? '' : `filter-${schluessel(eintrag.id)}`;
+      rahmen.appendChild(bild);
+    } else {
+      rahmen.textContent = eintrag.emoji;
+    }
+
+    const text = document.createElement('span');
+    text.className = 'filterkachel-text';
+    text.textContent = eintrag.text;
+
+    knopf.append(rahmen, text);
+    knopf.addEventListener('click', () => {
+      behaelter.querySelectorAll('.filterkachel')
+        .forEach(k => k.classList.remove('filterkachel-gewaehlt'));
+      knopf.classList.add('filterkachel-gewaehlt');
+      beiWahl(eintrag.id);
+    });
+    behaelter.appendChild(knopf);
+  }
+}
+
 // Safari räumt die Ortsdaten meist aus dem Foto. Dann fragen wir das Handy —
 // Michelle steht beim Fotografieren ohnehin vor der Katze.
 async function standortErmitteln(exif = {}) {
@@ -618,6 +854,9 @@ async function fotoVerarbeiten(datei, katzeId = null) {
       ...ort,
       aufgenommenAm: exif.aufgenommenAm || new Date(datei.lastModified || Date.now()),
       fellfarbe: null,
+      geschlecht: null,
+      merkmale: [],
+      merkmalFrei: '',
       emoji: '🐱',
     };
 
@@ -671,13 +910,19 @@ async function momentVorschau(anteil) {
   const spielraum = Math.max(0, (wahl.quelle.dauer || 0) - momentDauer);
   wahl.start = spielraum * anteil;
 
+  // Beim schnellen Schieben können sich zwei Vorschauen überholen — dasselbe
+  // Video springt dann für beide. Nur die jüngste Anfrage darf das Bild setzen,
+  // sonst zeigt die Vorschau am Ende einen älteren Zeitpunkt.
+  const meinLauf = (wahl.lauf || 0) + 1;
+  wahl.lauf = meinLauf;
+
   $('#moment-zeit').textContent = spielraum > 0
     ? `ab Sekunde ${wahl.start.toFixed(1).replace('.', ',')} · ${momentDauer} Sekunden`
     : `das ganze Video · ${(wahl.quelle.dauer || 0).toFixed(1).replace('.', ',')} Sekunden`;
 
   try {
     const bild = await standbild(wahl.quelle.video, wahl.start, 900, 0.8);
-    if (!zustand.momentWahl) return;
+    if (!zustand.momentWahl || wahl.lauf !== meinLauf) return;
     if (wahl.vorschauUrl) URL.revokeObjectURL(wahl.vorschauUrl);
     wahl.vorschauUrl = URL.createObjectURL(bild);
     $('#moment-vorschau').src = wahl.vorschauUrl;
@@ -727,6 +972,9 @@ async function momentSchneidenUndWeiter() {
       ...ort,
       aufgenommenAm: new Date(datei.lastModified || Date.now()),
       fellfarbe: null,
+      geschlecht: null,
+      merkmale: [],
+      merkmalFrei: '',
       emoji: '🐱',
     };
 
@@ -751,18 +999,57 @@ function ortsBandText() {
   return `📍 ${entfernungText(meter)} von Zuhause · ${herkunft}`;
 }
 
+// Die Vorschläge hängen an Geschlecht und Fellfarbe — ändert sie eines davon,
+// werden sie neu gebaut.
+function namensvorschlaegeZeichnen() {
+  const a = zustand.anlegen;
+  if (!a) return;
+  const behaelter = $('#anlegen-namensvorschlag');
+  behaelter.innerHTML = '';
+  for (const vorschlag of namensVorschlaege(a, zustand.katzen.length + 1)) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.textContent = vorschlag;
+    chip.addEventListener('click', () => {
+      $('#anlegen-name').value = vorschlag;
+      $('#anlegen-name').focus();
+    });
+    behaelter.appendChild(chip);
+  }
+}
+
 function formularOeffnen() {
   const a = zustand.anlegen;
-  $('#anlegen-vorschau').src = blobUrl(a.fotoBlob);
+  const vorschauUrl = blobUrl(a.fotoBlob);
+  const vorschau = $('#anlegen-vorschau');
+  if (vorschauUrl) vorschau.src = vorschauUrl;
+  vorschau.className = 'vorschau';
   $('#anlegen-ort').textContent = ortsBandText();
   $('#anlegen-name').value = '';
-  chipsBauen($('#anlegen-fell'), FELLFARBEN, null, wert => { a.fellfarbe = wert; });
-  chipsBauen($('#anlegen-emoji'), EMOJIS, '🐱', wert => { a.emoji = wert || '🐱'; });
-  chipsBauen($('#anlegen-filter'), FILTER, 'Original', wert => {
-    a.filter = wert || 'Original';
-    $('#anlegen-vorschau').className = `vorschau ${filterKlasse(a)}`.trim();
+  $('#anlegen-merkmal-frei').value = '';
+
+  ausweisWahl($('#anlegen-geschlecht'), a.geschlecht, wert => {
+    a.geschlecht = wert;
+    namensvorschlaegeZeichnen();
   });
-  $('#anlegen-vorschau').className = 'vorschau';
+
+  fellWahl($('#anlegen-fell'), $('#anlegen-fell-frei'), a.fellfarbe, wert => {
+    a.fellfarbe = wert;
+    namensvorschlaegeZeichnen();
+  });
+
+  merkmalChips($('#anlegen-merkmale'), a.merkmale, wert => { a.merkmale = wert; },
+    $('#anlegen-merkmal-erklaerung'));
+
+  chipsBauen($('#anlegen-emoji'), EMOJIS, '🐱', wert => { a.emoji = wert || '🐱'; });
+
+  filterChips($('#anlegen-filter'), vorschauUrl, a.filter || 'Original', wert => {
+    a.filter = wert || 'Original';
+    vorschau.className = `vorschau ${filterKlasse(a)}`.trim();
+  });
+
+  namensvorschlaegeZeichnen();
   zeigen($('#anlegen'), true);
   setTimeout(() => $('#anlegen-name').focus(), 350);
 }
@@ -802,11 +1089,15 @@ async function sichtungSpeichern() {
   abzeichenPruefen();
 }
 
-// Der Straßenname wird genau einmal geholt und dann mitgespeichert.
+// Der Straßenname wird genau einmal geholt und dann mitgespeichert. Das läuft im
+// Hintergrund weiter, während Michelle schon weitertippt — deshalb danach prüfen,
+// ob die Sichtung überhaupt noch da ist. Sonst würde ein Bild, das sie in der
+// Zwischenzeit gelöscht hat, durch das Speichern wieder auftauchen.
 async function ortsnameNachtragen(sichtung) {
   if (sichtung.lat == null || sichtung.ortsname) return;
   const name = await ortsnameHolen(sichtung.lat, sichtung.lon);
   if (!name) return;
+  if (!zustand.sichtungen.some(s => s.id === sichtung.id)) return;
   sichtung.ortsname = name;
   await sichtungen.speichern(sichtung);
   if (zustand.offenerSteckbrief) steckbriefOeffnen(zustand.offenerSteckbrief);
@@ -814,26 +1105,27 @@ async function ortsnameNachtragen(sichtung) {
 
 async function katzeAnlegen() {
   const a = zustand.anlegen;
-  const name = $('#anlegen-name').value.trim();
-  if (!name) {
-    $('#anlegen-name').focus();
-    blackySagt('Wie soll sie denn heißen?');
-    return;
-  }
+  // Kein Muss: Streuner und Urlaubskatzen haben keinen Namen, den Michelle
+  // wissen könnte. Bleibt das Feld leer, nehmen wir stillschweigend den ersten
+  // Vorschlag — kein Dialog, kein Vorwurf. Umbenennen kann sie jederzeit.
+  const name = $('#anlegen-name').value.trim()
+    || namensVorschlaege(a, zustand.katzen.length + 1)[0];
 
   const katze = {
     id: neueId(),
     name,
     spitzname: '',
     emoji: a.emoji || '🐱',
+    geschlecht: a.geschlecht || null,
     fellfarbe: a.fellfarbe,
     augenfarbe: null,
     alter: null,
-    halsband: false,
+    merkmale: a.merkmale || [],
+    merkmalFrei: $('#anlegen-merkmal-frei').value.trim(),
     schmusefaktor: 0,
     charakter: [],
     wohntBei: '',
-    kartenDesign: 'polaroid',
+    kartenDesign: 'Polaroid',   // genau so geschrieben wie in DESIGNS
     angelegtAm: new Date().toISOString(),
   };
   const sichtung = neueSichtung(katze.id, a);
@@ -892,29 +1184,34 @@ function steckbriefOeffnen(katzeId) {
   griff.className = 'blatt-griff';
   behaelter.appendChild(griff);
 
-  if (letzte) {
-    const url = blobUrl(letzte.fotoBlob);
+  // Immer aufräumen, auch wenn diese Katze gar kein Bild hat — sonst läuft der
+  // Abspieler der zuvor geöffneten Katze im Hintergrund weiter.
+  if (steckbriefAbspieler) { steckbriefAbspieler.wegraeumen(); steckbriefAbspieler = null; }
+
+  const hatMiez = !!(letzte && letzte.miezFrames && letzte.miezFrames.length > 1);
+  const url = letzte ? blobUrl(letzte.fotoBlob || letzte.miniaturBlob) : null;
+
+  if (url || hatMiez) {
     const rahmen = document.createElement('div');
     rahmen.className = `steckbrief-rahmen ${designKlasse(katze)}`.trim();
 
     const fuellung = document.createElement('img');
     fuellung.className = 'steckbrief-fuellung';
-    fuellung.src = url;
+    if (url) fuellung.src = url;
     fuellung.alt = '';
     fuellung.setAttribute('aria-hidden', 'true');
 
     const bild = document.createElement('img');
     bild.className = `steckbrief-bild ${filterKlasse(letzte)}`.trim();
-    bild.alt = katze.name;
-    bild.src = url;
+    bild.alt = anzeigeName(katze);
+    if (url) bild.src = url;
 
     rahmen.append(fuellung, bild);
     stickerZeichnen(rahmen, letzte);
     behaelter.appendChild(rahmen);
 
     // Im Steckbrief läuft der Miez-Moment sofort — hier schaut sie ja hin.
-    if (steckbriefAbspieler) { steckbriefAbspieler.wegraeumen(); steckbriefAbspieler = null; }
-    if (letzte.miezFrames && letzte.miezFrames.length > 1) {
+    if (hatMiez) {
       const zeichen = document.createElement('div');
       zeichen.className = 'miez-zeichen miez-laeuft';
       zeichen.innerHTML = '<span class="miez-punkt"></span><span>Miez-Moment</span>';
@@ -926,8 +1223,8 @@ function steckbriefOeffnen(katzeId) {
 
   const kopf = document.createElement('div');
   kopf.className = 'steckbrief-kopf';
-  kopf.innerHTML = `<span style="font-size:28px">${katze.emoji || '🐱'}</span>
-    <h2>${escapeHtml(katze.name)}</h2>`;
+  kopf.innerHTML = `<span style="font-size:28px">${escapeHtml(katze.emoji || '🐱')}</span>
+    <h2>${escapeHtml(anzeigeName(katze))}</h2>`;
   behaelter.appendChild(kopf);
 
   if (katze.spitzname) {
@@ -945,17 +1242,36 @@ function steckbriefOeffnen(katzeId) {
     ['Freundschaft', freundschaft(liste.length).text],
     ['Zuletzt', letzte ? datumText(letzte.aufgenommenAm) : '—'],
   ];
+  if (katze.geschlecht) {
+    eintraege.push(['Ausweis', katze.geschlecht === 'kater' ? '♂ Kater' : '♀ Katze']);
+  }
   if (katze.fellfarbe) eintraege.push(['Fell', katze.fellfarbe]);
   if (katze.augenfarbe) eintraege.push(['Augen', katze.augenfarbe]);
   if (katze.alter) eintraege.push(['Alter', katze.alter]);
   if (katze.schmusefaktor) eintraege.push(['Schmusen', '🐾'.repeat(katze.schmusefaktor)]);
-  if (katze.halsband) eintraege.push(['Halsband', 'ja']);
   if (ort && ort.ortsname) eintraege.push(['Ort', ort.ortsname]);
   if (platz && platz.name) eintraege.push(['Lieblingsplatz', platz.name]);
   if (katze.wohntBei) eintraege.push(['Wohnt bei', katze.wohntBei]);
   if (lage) eintraege.push(['Status', lage]);
   for (const [titel, wert] of eintraege) fakten.appendChild(faktKarte(titel, wert));
   behaelter.appendChild(fakten);
+
+  // Erkennungszeichen — das, woran sie die Katze beim nächsten Mal wiedererkennt.
+  const merkmale = merkmalTexte(katze);
+  if (katze.merkmalFrei) merkmale.push(katze.merkmalFrei);
+  if (merkmale.length) {
+    const titel = document.createElement('p');
+    titel.className = 'feld-titel';
+    titel.style.marginTop = '16px';
+    titel.textContent = 'Daran erkennst du sie';
+    behaelter.appendChild(titel);
+
+    const chips = document.createElement('div');
+    chips.className = 'buchseite-chips';
+    chips.innerHTML = merkmale
+      .map(m => `<span class="buchseite-chip">${escapeHtml(m)}</span>`).join('');
+    behaelter.appendChild(chips);
+  }
 
   if ((katze.charakter || []).length) {
     const chips = document.createElement('div');
@@ -996,9 +1312,11 @@ function steckbriefOeffnen(katzeId) {
     const streifen = document.createElement('div');
     streifen.className = 'streifen';
     for (const s of liste) {
+      const quelle = blobUrl(s.miniaturBlob || s.fotoBlob);
+      if (!quelle) continue;   // Bild fehlt: Platzhalter wäre unschöner als Lücke
       const mini = document.createElement('img');
       mini.alt = datumText(s.aufgenommenAm);
-      mini.src = blobUrl(s.miniaturBlob);
+      mini.src = quelle;
       streifen.appendChild(mini);
     }
     behaelter.appendChild(streifen);
@@ -1007,10 +1325,10 @@ function steckbriefOeffnen(katzeId) {
   const knoepfe = document.createElement('div');
   knoepfe.className = 'blatt-knoepfe';
 
-  if (letzte && liste.length > 0) {
+  if (letzte) {
     const bildWeg = document.createElement('button');
     bildWeg.className = 'knopf knopf-leise knopf-breit';
-    bildWeg.textContent = liste.length > 1 ? 'Dieses Bild löschen' : 'Dieses Bild löschen';
+    bildWeg.textContent = 'Dieses Bild löschen';
     bildWeg.style.marginTop = '12px';
     bildWeg.addEventListener('click', () => sichtungLoeschen(katze, letzte, liste.length));
     behaelter.appendChild(bildWeg);
@@ -1035,16 +1353,24 @@ function steckbriefOeffnen(katzeId) {
   }
 
   if (letzte) {
-    const kleben = document.createElement('button');
-    kleben.className = 'knopf knopf-leise knopf-breit';
-    kleben.textContent = '✨ Sticker aufkleben';
-    kleben.addEventListener('click', () => stickerOeffnen(letzte));
-    behaelter.appendChild(kleben);
+    // Sticker brauchen ein Foto zum Draufkleben.
+    if (letzte.fotoBlob || letzte.miniaturBlob) {
+      const kleben = document.createElement('button');
+      kleben.className = 'knopf knopf-leise knopf-breit';
+      kleben.textContent = '✨ Sticker aufkleben';
+      kleben.addEventListener('click', () => stickerOeffnen(letzte));
+      behaelter.appendChild(kleben);
+    }
+
+    const stimmungTitel = document.createElement('p');
+    stimmungTitel.className = 'feld-titel';
+    stimmungTitel.style.marginTop = '18px';
+    stimmungTitel.textContent = 'Wie soll das Foto aussehen?';
+    behaelter.appendChild(stimmungTitel);
 
     const stimmung = document.createElement('div');
-    stimmung.className = 'chips';
-    stimmung.style.marginTop = '10px';
-    chipsBauen(stimmung, FILTER, letzte.filter || 'Original', async wert => {
+    stimmung.className = 'filterwahl';
+    filterChips(stimmung, url, letzte.filter || 'Original', async wert => {
       letzte.filter = wert || 'Original';
       await sichtungen.speichern(letzte);
       zeichneRaster();
@@ -1076,7 +1402,7 @@ function steckbriefOeffnen(katzeId) {
   loeschen.className = 'knopf knopf-leise knopf-breit';
   loeschen.textContent = 'Katze aus dem Buch nehmen';
   loeschen.addEventListener('click', async () => {
-    if (!confirm(`${katze.name} wirklich aus deinem Katzenparadies nehmen?`)) return;
+    if (!confirm(`${anzeigeName(katze)} wirklich aus deinem Katzenparadies nehmen?`)) return;
     await katzeKomplettLoeschen(katze.id);
     zustand.katzen = zustand.katzen.filter(k => k.id !== katze.id);
     zustand.sichtungen = zustand.sichtungen.filter(s => s.katzeId !== katze.id);
@@ -1091,14 +1417,14 @@ function steckbriefOeffnen(katzeId) {
 // Ein Fehlgriff soll nicht die ganze Katze kosten.
 async function sichtungLoeschen(katze, sichtung, anzahl) {
   if (anzahl <= 1) {
-    if (!confirm(`Das ist das einzige Bild von ${katze.name}. `
+    if (!confirm(`Das ist das einzige Bild von ${anzeigeName(katze)}. `
       + 'Soll sie ganz aus deinem Katzenparadies verschwinden?')) return;
     await katzeKomplettLoeschen(katze.id);
     zustand.katzen = zustand.katzen.filter(k => k.id !== katze.id);
     zustand.sichtungen = zustand.sichtungen.filter(s => s.katzeId !== katze.id);
     steckbriefSchliessen();
     zeichneRaster();
-    blackySagt(`${katze.name} ist wieder draußen.`);
+    blackySagt(`${anzeigeName(katze)} ist wieder draußen.`);
     return;
   }
 
@@ -1124,22 +1450,33 @@ function bearbeitenOeffnen(katzeId) {
   const katze = zustand.katzen.find(k => k.id === katzeId);
   if (!katze) return;
   const entwurf = { ...katze, charakter: [...(katze.charakter || [])] };
+
+  // Weiche Übernahme: Die eigene Frage „Halsband?" ist in die Erkennungszeichen
+  // aufgegangen. Alte Katzen mit gesetztem Halsband bekommen das Merkmal hier
+  // dazu; das alte Feld wird beim Speichern geleert. Kein Umschreiben der Daten.
+  entwurf.merkmale = [...(katze.merkmale || [])];
+  if (katze.halsband && !entwurf.merkmale.includes('halsband')) {
+    entwurf.merkmale.push('halsband');
+  }
   zustand.bearbeiteKatze = entwurf;
 
-  $('#bearbeiten-titel').textContent = `Steckbrief von ${katze.name}`;
-  $('#bearbeiten-name').value = katze.name;
+  $('#bearbeiten-titel').textContent = `Steckbrief von ${anzeigeName(katze)}`;
+  $('#bearbeiten-name').value = katze.name || '';
   $('#bearbeiten-spitzname').value = katze.spitzname || '';
   $('#bearbeiten-wohnt').value = katze.wohntBei || '';
+  $('#bearbeiten-merkmal-frei').value = katze.merkmalFrei || '';
 
+  ausweisWahl($('#bearbeiten-geschlecht'), katze.geschlecht || null,
+    w => { entwurf.geschlecht = w; });
+  merkmalChips($('#bearbeiten-merkmale'), entwurf.merkmale, w => { entwurf.merkmale = w; });
   chipsBauen($('#bearbeiten-emoji'), EMOJIS, katze.emoji, w => { entwurf.emoji = w || '🐱'; });
-  chipsBauen($('#bearbeiten-fell'), FELLFARBEN, katze.fellfarbe, w => { entwurf.fellfarbe = w; });
+  fellWahl($('#bearbeiten-fell'), $('#bearbeiten-fell-frei'), katze.fellfarbe,
+    w => { entwurf.fellfarbe = w; });
   chipsBauen($('#bearbeiten-augen'), AUGENFARBEN, katze.augenfarbe, w => { entwurf.augenfarbe = w; });
   chipsBauen($('#bearbeiten-alter'), ALTERSSTUFEN, katze.alter, w => { entwurf.alter = w; });
-  chipsBauen($('#bearbeiten-halsband'), HALSBAND, katze.halsband ? HALSBAND[1] : HALSBAND[0],
-    w => { entwurf.halsband = w === HALSBAND[1]; });
   mehrfachChips($('#bearbeiten-charakter'), CHARAKTER, katze.charakter, w => { entwurf.charakter = w; });
   pfotenWahl($('#bearbeiten-schmuse'), katze.schmusefaktor || 0, w => { entwurf.schmusefaktor = w; });
-  chipsBauen($('#bearbeiten-design'), DESIGNS, katze.kartenDesign || 'Schlicht',
+  chipsBauen($('#bearbeiten-design'), DESIGNS, designName(katze.kartenDesign),
     w => { entwurf.kartenDesign = w || 'Schlicht'; });
   miauStandZeichnen();
 
@@ -1149,12 +1486,14 @@ function bearbeitenOeffnen(katzeId) {
 async function bearbeitenSpeichern() {
   const entwurf = zustand.bearbeiteKatze;
   if (!entwurf) return;
-  const name = $('#bearbeiten-name').value.trim();
-  if (!name) { $('#bearbeiten-name').focus(); blackySagt('Ohne Namen geht es nicht.'); return; }
 
-  entwurf.name = name;
+  // Auch hier kein Zwang: Löscht sie den Namen, springt der Anzeigename ein.
+  entwurf.name = $('#bearbeiten-name').value.trim() || anzeigeName(entwurf);
   entwurf.spitzname = $('#bearbeiten-spitzname').value.trim();
   entwurf.wohntBei = $('#bearbeiten-wohnt').value.trim();
+  entwurf.merkmalFrei = $('#bearbeiten-merkmal-frei').value.trim();
+  // Das alte Halsband-Feld ist in die Merkmale aufgegangen.
+  entwurf.halsband = false;
 
   if (!await sicherSpeichern(() => katzen.speichern(entwurf))) return;
   const index = zustand.katzen.findIndex(k => k.id === entwurf.id);
@@ -1259,6 +1598,7 @@ async function sicherungEinlesen(datei) {
     if (e.zuhause) await einstellungen.setzen('zuhause', e.zuhause);
     if (e.abzeichen) await einstellungen.setzen('abzeichen', e.abzeichen);
     if (e.kinoGesehen != null) await einstellungen.setzen('kinoGesehen', e.kinoGesehen);
+    if (e.ansicht) await einstellungen.setzen('ansicht', e.ansicht);
   });
   if (!ging) return;
 
@@ -1267,6 +1607,7 @@ async function sicherungEinlesen(datei) {
   zustand.zuhause = await einstellungen.holen('zuhause', zustand.zuhause);
   zustand.abzeichen = await einstellungen.holen('abzeichen', []);
   zustand.kinoGesehen = await einstellungen.holen('kinoGesehen', false);
+  zustand.ansicht = await einstellungen.holen('ansicht', zustand.ansicht);
 
   ladenAus();
   zeichneRaster();
@@ -1276,10 +1617,6 @@ async function sicherungEinlesen(datei) {
 }
 
 // ---------------------------------------------------------------------------
-// Bereich „Michelle"
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Sticker aufkleben
 // ---------------------------------------------------------------------------
 
@@ -1287,6 +1624,9 @@ let stickerArbeit = null;
 
 function stickerOeffnen(sichtung) {
   if (!sichtung) return;
+  const url = blobUrl(sichtung.fotoBlob || sichtung.miniaturBlob);
+  if (!url) { blackySagt('Zu diesem Bild fehlt das Foto.'); return; }
+
   stickerArbeit = {
     sichtung,
     liste: (sichtung.sticker || []).map(s => ({ ...s })),
@@ -1294,7 +1634,7 @@ function stickerOeffnen(sichtung) {
   };
 
   const foto = $('#sticker-foto');
-  foto.src = blobUrl(sichtung.fotoBlob);
+  foto.src = url;
   foto.className = filterKlasse(sichtung);
 
   const auswahl = $('#sticker-auswahl');
@@ -1351,8 +1691,6 @@ function stickerBuehne() {
     buehne.appendChild(teil);
   });
 
-  // Die Buehne selbst braucht den Container-Bezug für die cqw-Größen.
-  buehne.style.containerType = 'inline-size';
   zeigen($('#sticker-werkzeuge'), stickerArbeit.gewaehlt >= 0);
 }
 
@@ -1476,8 +1814,12 @@ async function abzeichenPruefen() {
   const neue = jetzt.filter(id => !zustand.abzeichen.includes(id));
   if (neue.length === 0) return;
 
-  zustand.abzeichen = jetzt;
-  await einstellungen.setzen('abzeichen', jetzt);
+  // Dazulegen, nicht ersetzen. Ein Abzeichen ist verdient, nicht geliehen:
+  // Löscht Michelle später eine Katze, soll „Fünf Freundinnen" nicht wieder
+  // verschwinden. Sonst hätte sie beim nächsten neuen Abzeichen zwei bekommen
+  // und eines verloren.
+  zustand.abzeichen = [...zustand.abzeichen, ...neue];
+  await einstellungen.setzen('abzeichen', zustand.abzeichen);
   vitrineZeichnen();
   jubelZeigen(neue);
 }
@@ -1531,17 +1873,7 @@ function sichtungenDiesenMonat() {
 
 function namenZu(sichtung) {
   const katze = zustand.katzen.find(k => k.id === sichtung.katzeId);
-  return katze ? katze.name : '';
-}
-
-function bildLaden(blob) {
-  return new Promise((fertig, schief) => {
-    const url = URL.createObjectURL(blob);
-    const bild = new Image();
-    bild.onload = () => { URL.revokeObjectURL(url); fertig(bild); };
-    bild.onerror = () => { URL.revokeObjectURL(url); schief(new Error('Bild kaputt')); };
-    bild.src = url;
-  });
+  return katze ? anzeigeName(katze) : '';
 }
 
 async function rueckblickErzeugen() {
@@ -1638,6 +1970,10 @@ async function kinoStarten() {
 function kinoBeenden() {
   clearTimeout(kinoTimer);
   if (kinoAbspieler) { kinoAbspieler.wegraeumen(); kinoAbspieler = null; }
+  // Der Abspieler gibt seine Adressen frei; ohne dieses Aufräumen zeigte das
+  // Bild beim nächsten Öffnen kurz ein kaputtes Symbol.
+  $('#kino-bild').removeAttribute('src');
+  $('#kino-name').textContent = '';
   zeigen($('#kino'), false);
 }
 
@@ -1704,6 +2040,81 @@ async function videosAufraeumen() {
   blackySagt('Aufgeräumt. Die Bewegung bleibt.');
 }
 
+// ---------------------------------------------------------------------------
+// Eigenes Hintergrundbild — bleibt auf dem Gerät
+// ---------------------------------------------------------------------------
+//
+// Bewusst nicht als Datei in der App: Der app-Ordner wird in ein öffentliches
+// Repo geschoben, ein Foto darin wäre für jeden im Netz abrufbar. So gewählt
+// liegt es in IndexedDB neben ihren Katzen und verlässt das Gerät nie. Es gehört
+// deshalb auch nicht in die Sicherung — das ist Zierde, nicht Sammlung.
+
+let hintergrundUrl = null;
+
+function hintergrundAnwenden(blob) {
+  if (hintergrundUrl) { URL.revokeObjectURL(hintergrundUrl); hintergrundUrl = null; }
+  const vorschau = $('#hintergrund-vorschau');
+
+  if (!blob) {
+    document.body.style.removeProperty('--hintergrund');
+    document.body.classList.remove('mit-hintergrund');
+    $('#hintergrund-stand').textContent = 'noch keins gewählt';
+    zeigen($('#hintergrund-weg'), false);
+    zeigen(vorschau, false);
+    return;
+  }
+
+  hintergrundUrl = URL.createObjectURL(blob);
+  document.body.style.setProperty('--hintergrund', `url("${hintergrundUrl}")`);
+  document.body.classList.add('mit-hintergrund');
+  $('#hintergrund-stand').textContent = `gewählt · ${groesseText(blob.size)}`;
+  $('#hintergrund-bild').src = hintergrundUrl;
+  zeigen($('#hintergrund-weg'), true);
+  zeigen(vorschau, true);
+}
+
+async function hintergrundSetzen(datei) {
+  ladenAn('Bild wird eingerichtet …');
+  try {
+    const klein = await bildVerkleinern(datei, 1200, 0.8);
+    if (!await sicherSpeichern(() => einstellungen.setzen('hintergrundBild', klein))) return;
+    hintergrundAnwenden(klein);
+    ladenAus();
+    blackySagt('Schönes Bild!');
+  } catch (fehler) {
+    ladenAus();
+    blackySagt(fehler.message || 'Dieses Bild mochte ich nicht.');
+  }
+}
+
+async function hintergrundEntfernen() {
+  await einstellungen.setzen('hintergrundBild', null);
+  hintergrundAnwenden(null);
+}
+
+// ---------------------------------------------------------------------------
+// Bereich „Michelle"
+// ---------------------------------------------------------------------------
+
+// Sanfte Erinnerung, ohne Druck: kein Modal, kein roter Punkt, höchstens ein
+// Satz. iOS wirft den Speicher einer App weg, die wochenlang nicht geöffnet
+// wird — die Sicherungsdatei ist dagegen das einzige echte Netz.
+let erinnerungGezeigt = false;
+
+function sicherungsErinnerung() {
+  const anzahl = zustand.katzen.length;
+  if (anzahl === 0) return '';
+  if (!zustand.sicherungAm) {
+    return anzahl >= 5
+      ? 'Du hast schon einiges gesammelt — mach mal eine Sicherung, dann kann nichts verloren gehen.'
+      : '';
+  }
+  const tage = tageSeit(zustand.sicherungAm);
+  return tage > 30
+    ? `Die letzte Sicherung ist ${tage} Tage her. Vielleicht mal wieder eine?`
+    : '';
+}
+
 async function michelleZeichnen() {
   const anzahl = zustand.katzen.length;
   const sichtungsZahl = zustand.sichtungen.length;
@@ -1714,6 +2125,10 @@ async function michelleZeichnen() {
   $('#einst-zuhause').textContent = zustand.zuhause
     ? `${zustand.zuhause.lat.toFixed(4)}, ${zustand.zuhause.lon.toFixed(4)}`
     : 'noch nicht festgelegt';
+  // „Neu festlegen" liest sich schief, wenn noch gar nichts festgelegt ist.
+  $('#einst-zuhause-neu').textContent = zustand.zuhause
+    ? 'Neu festlegen'
+    : 'Jetzt festlegen';
 
   const belegung = await speicherBelegung();
   const grund = belegung ? `${groesseText(belegung.belegt)} belegt` : 'unbekannt';
@@ -1730,6 +2145,13 @@ async function michelleZeichnen() {
     ? `zuletzt am ${new Date(zustand.sicherungAm).toLocaleDateString('de-DE',
       { day: 'numeric', month: 'long', year: 'numeric' })}`
     : 'noch keine gemacht';
+
+  const erinnerung = sicherungsErinnerung();
+  if (erinnerung) {
+    sicherungHinweis(erinnerung, true);
+    // Blacky sagt es höchstens einmal pro Sitzung — mehr wäre Nörgeln.
+    if (!erinnerungGezeigt) { erinnerungGezeigt = true; blackySagt(erinnerung); }
+  }
 
   // Auf dem iPhone verrät navigator.standalone, ob die App schon auf dem
   // Homescreen liegt. Nur dann ist der Hinweis überflüssig.
@@ -1811,6 +2233,9 @@ function verdrahten() {
   $('#zuhause-spaeter').addEventListener('click', () => {
     zeigen($('#zuhause-einrichten'), false);
     zeigen($('#haupt'), true);
+    // Merken, sonst stünde diese Vollbild-Frage bei JEDEM Start wieder da.
+    // Nachholen kann sie es jederzeit im Bereich „Michelle".
+    einstellungen.setzen('zuhauseSpaeter', true);
   });
 
   $('#knopf-plus').addEventListener('click', () => dateiWaehlen(null));
@@ -1858,6 +2283,17 @@ function verdrahten() {
     if (datei) sicherungEinlesen(datei);
   });
 
+  $('#hintergrund-waehlen').addEventListener('click', () => {
+    const eingabe = $('#hintergrund-eingabe');
+    eingabe.value = '';
+    eingabe.click();
+  });
+  $('#hintergrund-eingabe').addEventListener('change', event => {
+    const datei = event.target.files && event.target.files[0];
+    if (datei) hintergrundSetzen(datei);
+  });
+  $('#hintergrund-weg').addEventListener('click', hintergrundEntfernen);
+
   $('#rueckblick-zeigen').addEventListener('click', rueckblickErzeugen);
   $('#rueckblick-zu').addEventListener('click', () => zeigen($('#rueckblick'), false));
   $('#kino-starten').addEventListener('click', kinoStarten);
@@ -1895,6 +2331,7 @@ function verdrahten() {
     const pille = event.target.closest('.pille');
     if (!pille) return;
     zustand.sortierung = pille.dataset.sort;
+    einstellungen.setzen('sortierung', zustand.sortierung);
     $('#sortierung').querySelectorAll('.pille').forEach(p => p.classList.remove('pille-aktiv'));
     pille.classList.add('pille-aktiv');
     zeichneRaster();
@@ -1949,18 +2386,27 @@ async function start() {
 
   zustand.zuhause = await einstellungen.holen('zuhause', null);
   zustand.ansicht = await einstellungen.holen('ansicht', 'raster');
+  zustand.sortierung = await einstellungen.holen('sortierung', 'entfernung');
   zustand.abzeichen = await einstellungen.holen('abzeichen', []);
   zustand.kinoGesehen = await einstellungen.holen('kinoGesehen', false);
   zustand.sicherungAm = await einstellungen.holen('sicherungAm', null);
   const begruesst = await einstellungen.holen('begruesst', false);
+  const zuhauseSpaeter = await einstellungen.holen('zuhauseSpaeter', false);
   zustand.katzen = await katzen.alle();
   zustand.sichtungen = await sichtungen.alle();
+
+  // Gemerkte Sortierung auch an den Pillen markieren, sonst leuchtet die falsche.
+  for (const pille of document.querySelectorAll('#sortierung .pille')) {
+    pille.classList.toggle('pille-aktiv', pille.dataset.sort === zustand.sortierung);
+  }
+
+  hintergrundAnwenden(await einstellungen.holen('hintergrundBild', null));
 
   bereichZeigen('buch');
   zeichneRaster();
 
   if (!begruesst) zeigen($('#willkommen'), true);
-  else if (!zustand.zuhause) zeigen($('#zuhause-einrichten'), true);
+  else if (!zustand.zuhause && !zuhauseSpaeter) zeigen($('#zuhause-einrichten'), true);
   else zeigen($('#haupt'), true);
 
   if ('serviceWorker' in navigator) {

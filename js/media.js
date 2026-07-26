@@ -5,7 +5,7 @@
 const GROSS_MAX = 1600;   // Foto im Steckbrief
 const MINI_MAX = 600;     // Kachel im Katzenbuch
 
-function bildLaden(datei) {
+export function bildLaden(datei) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(datei);
     const bild = new Image();
@@ -56,11 +56,22 @@ export async function fotoAufbereiten(datei) {
   };
 }
 
+// Ein einzelnes Bild verkleinern — für das eigene Hintergrundbild.
+export async function bildVerkleinern(datei, maxKante = 1200, guete = 0.8) {
+  const bild = await bildLaden(datei);
+  return leinwandZuBlob(aufLeinwand(bild, maxKante), guete);
+}
+
 // Merkt sich erzeugte Objekt-URLs, damit sie beim Neuaufbau der Liste
 // wieder freigegeben werden können (sonst wächst der Speicher still an).
 const offeneUrls = new Set();
 
+// Gibt bei fehlendem Blob null zurück statt zu werfen. Sonst reißt eine einzige
+// Sichtung ohne Bild — die kommt aus einer unvollständigen Sicherung — den
+// ganzen Aufbau der Liste mit sich. Die Aufrufer setzen `src` nur bei einer
+// echten Adresse; ein `src="null"` würde der Browser als Datei zu laden versuchen.
 export function blobUrl(blob) {
+  if (!blob) return null;
   const url = URL.createObjectURL(blob);
   offeneUrls.add(url);
   return url;

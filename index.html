@@ -3,6 +3,24 @@
 <head>
 <meta charset="utf-8">
 <title>Katzenparadies</title>
+<!--
+  Zweite Verteidigungslinie. Die App escapet alles, was sie anzeigt — aber eine
+  zurückgeholte Sicherung ist eine Datei von außen, und alexanders82.github.io
+  ist derselbe Origin wie alle anderen Projekte dort. Diese Regeln erlauben genau
+  das, was die App wirklich braucht, und sonst nichts: keine fremden Skripte,
+  kein Nachladen von irgendwo, keine Formulare, keine eingebetteten Objekte.
+  'unsafe-inline' gilt nur für Stile (style="…"-Attribute im HTML), nicht für Code.
+-->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'none';
+  script-src 'self';
+  style-src 'self' 'unsafe-inline';
+  img-src 'self' blob: https://tile.openstreetmap.org;
+  media-src 'self' blob:;
+  connect-src 'self' https://nominatim.openstreetmap.org;
+  manifest-src 'self';
+  base-uri 'none';
+  form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#FFF8F2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16121A" media="(prefers-color-scheme: dark)">
@@ -125,6 +143,22 @@
         <p class="info-wert" id="einst-zuhause">noch nicht festgelegt</p>
         <button class="knopf knopf-klein" id="einst-zuhause-neu">Neu festlegen</button>
       </div>
+
+      <div class="info-karte">
+        <p class="info-titel">Dein Hintergrundbild</p>
+        <p class="info-wert" id="hintergrund-stand">noch keins gewählt</p>
+        <p class="info-text">
+          Wähl ein Lieblingsfoto — es liegt danach nur auf deinem iPhone, genau
+          wie deine Katzen.
+        </p>
+        <div class="hintergrund-vorschau" id="hintergrund-vorschau" hidden>
+          <img id="hintergrund-bild" alt="Dein gewähltes Hintergrundbild">
+        </div>
+        <div class="miau-reihe" style="margin-top:12px">
+          <button class="knopf knopf-klein" id="hintergrund-waehlen">Bild wählen</button>
+          <button class="knopf knopf-leise knopf-klein" id="hintergrund-weg" hidden>Wieder entfernen</button>
+        </div>
+      </div>
       <div class="info-karte">
         <p class="info-titel">Speicher</p>
         <p class="info-wert" id="einst-speicher">wird geprüft …</p>
@@ -199,24 +233,46 @@
     </div>
     <button class="knopf knopf-leise knopf-breit" id="anlegen-ort-setzen">Ort auf der Karte setzen</button>
 
-    <label class="feld">
-      <span class="feld-titel">Wie heißt sie?</span>
+    <!-- Ausweis: das Grundlegendste zuerst -->
+    <div class="feld">
+      <span class="feld-titel">Katze oder Kater?</span>
+      <div class="ausweis" id="anlegen-geschlecht"></div>
+    </div>
+
+    <div class="feld">
+      <label class="feld-titel" for="anlegen-name">Wie heißt sie? <span class="feld-locker">musst du nicht wissen</span></label>
       <input id="anlegen-name" type="text" placeholder="z. B. Minka" maxlength="30" autocomplete="off">
-    </label>
+      <p class="feld-hinweis">…oder tippe einen Vorschlag an:</p>
+      <div class="chips chips-vorschlag" id="anlegen-namensvorschlag"></div>
+    </div>
 
     <div class="feld">
       <span class="feld-titel">Fellfarbe</span>
       <div class="chips" id="anlegen-fell"></div>
+      <input id="anlegen-fell-frei" type="text" placeholder="oder selbst eintragen"
+             maxlength="30" autocomplete="off">
     </div>
+
+    <p class="feld-trenner">Magst du noch mehr verraten?</p>
 
     <div class="feld">
       <span class="feld-titel">Erkennungszeichen</span>
+      <div class="chips chips-merkmal" id="anlegen-merkmale"></div>
+      <p class="feld-hinweis" id="anlegen-merkmal-erklaerung" hidden></p>
+      <p class="feld-hinweis">Fällt dir noch was auf? z. B. „hinkt hinten links"</p>
+      <input id="anlegen-merkmal-frei" type="text" placeholder="Sonst noch was?"
+             maxlength="60" autocomplete="off">
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Symbol für dein Buch</span>
       <div class="chips chips-emoji" id="anlegen-emoji"></div>
     </div>
 
     <div class="feld">
-      <span class="feld-titel">Stimmung</span>
-      <div class="chips" id="anlegen-filter"></div>
+      <span class="feld-titel">Wie soll das Foto aussehen?</span>
+      <p class="feld-hinweis">Tipp mal drauf — du siehst gleich, was passiert.</p>
+      <div class="filterwahl" id="anlegen-filter"></div>
     </div>
 
     <div class="blatt-knoepfe">
@@ -248,13 +304,27 @@
     </label>
 
     <div class="feld">
+      <span class="feld-titel">Katze oder Kater?</span>
+      <div class="ausweis" id="bearbeiten-geschlecht"></div>
+    </div>
+
+    <div class="feld">
       <span class="feld-titel">Erkennungszeichen</span>
+      <div class="chips chips-merkmal" id="bearbeiten-merkmale"></div>
+      <input id="bearbeiten-merkmal-frei" type="text" placeholder="Sonst noch was?"
+             maxlength="60" autocomplete="off">
+    </div>
+
+    <div class="feld">
+      <span class="feld-titel">Symbol für dein Buch</span>
       <div class="chips chips-emoji" id="bearbeiten-emoji"></div>
     </div>
 
     <div class="feld">
       <span class="feld-titel">Fellfarbe</span>
       <div class="chips" id="bearbeiten-fell"></div>
+      <input id="bearbeiten-fell-frei" type="text" placeholder="oder selbst eintragen"
+             maxlength="30" autocomplete="off">
     </div>
 
     <div class="feld">
@@ -270,11 +340,6 @@
     <div class="feld">
       <span class="feld-titel">Schmuse-Faktor</span>
       <div class="pfoten-wahl" id="bearbeiten-schmuse"></div>
-    </div>
-
-    <div class="feld">
-      <span class="feld-titel">Halsband?</span>
-      <div class="chips" id="bearbeiten-halsband"></div>
     </div>
 
     <div class="feld">
@@ -414,6 +479,9 @@
 
 <!-- Verstecktes Dateifeld für die Sicherung -->
 <input type="file" id="sicherung-eingabe" accept=".zip,application/zip" hidden>
+
+<!-- Verstecktes Dateifeld für das eigene Hintergrundbild -->
+<input type="file" id="hintergrund-eingabe" accept="image/*" hidden>
 
 <!-- Unsichtbarer Link, über den die Sicherung heruntergeladen wird -->
 <a id="sicherung-abladen" hidden></a>

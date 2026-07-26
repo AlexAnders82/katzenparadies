@@ -53,6 +53,27 @@ function tx(storeName, mode, arbeit) {
   }));
 }
 
+// Mehrere Stores in EINER Transaktion. IndexedDB bricht die ganze Transaktion
+// ab, sobald eine einzelne Anfrage scheitert — genau das brauchen wir, wenn
+// alles oder nichts gelten soll.
+function txMehrere(storeNamen, mode, arbeit) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const transaktion = db.transaction(storeNamen, mode);
+    const stores = {};
+    for (const name of storeNamen) stores[name] = transaktion.objectStore(name);
+    try {
+      arbeit(stores);
+    } catch (fehler) {
+      transaktion.abort();
+      reject(fehler);
+      return;
+    }
+    transaktion.oncomplete = () => resolve();
+    transaktion.onerror = () => reject(transaktion.error);
+    transaktion.onabort = () => reject(transaktion.error);
+  }));
+}
+
 export function neueId() {
   // crypto.randomUUID gibt es in Safari seit iOS 15.4 — Fallback für alles Ältere.
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -61,7 +82,6 @@ export function neueId() {
 
 export const katzen = {
   alle: () => tx('katzen', 'readonly', s => s.getAll()),
-  holen: id => tx('katzen', 'readonly', s => s.get(id)),
   speichern: katze => tx('katzen', 'readwrite', s => s.put(katze)).then(() => katze),
   loeschen: id => tx('katzen', 'readwrite', s => s.delete(id)),
 };
@@ -82,25 +102,34 @@ export const einstellungen = {
     tx('einstellungen', 'readwrite', s => s.put({ schluessel, wert })),
 };
 
-// Katze samt aller Sichtungen entfernen — Sichtungen hängen sonst als Waisen im Speicher.
+// Katze samt aller Sichtungen entfernen — Sichtungen hängen sonst als Waisen im
+// Speicher. In einem Zug, sonst bliebe bei einem Abbruch die halbe Katze zurück.
 export async function katzeKomplettLoeschen(katzeId) {
-  const liste = await sichtungen.zuKatze(katzeId);
-  for (const sichtung of liste) {
-    await sichtungen.loeschen(sichtung.id);
-  }
-  await katzen.loeschen(katzeId);
+  await txMehrere(['katzen', 'sichtungen'], 'readwrite', stores => {
+    // Über den Index laufen und unterwegs löschen — so liegt auch das Suchen in
+    // derselben Transaktion, und zwischen Finden und Löschen klafft keine Lücke.
+    const anfrage = stores.sichtungen.index('katzeId').openCursor(katzeId);
+    anfrage.onsuccess = () => {
+      const zeiger = anfrage.result;
+      if (!zeiger) return;
+      zeiger.delete();
+      zeiger.continue();
+    };
+    stores.katzen.delete(katzeId);
+  });
 }
 
-// Alles ersetzen — für das Zurückholen einer Sicherung. Erst leeren, dann
-// füllen, und zwar in einem Zug pro Sammlung, damit kein Halbstand entsteht.
+// Alles ersetzen — für das Zurückholen einer Sicherung. Beide Sammlungen in
+// EINER Transaktion: Das ist der einzige Weg, der bestehende Daten vernichtet,
+// also darf es hier keinen Halbstand geben. Scheitert irgendetwas (typisch: der
+// Speicher ist voll), rollt IndexedDB alles zurück und die alte Sammlung steht
+// unversehrt da.
 export async function alleErsetzen(neueKatzen, neueSichtungen) {
-  await tx('katzen', 'readwrite', store => {
-    store.clear();
-    for (const katze of neueKatzen) store.put(katze);
-  });
-  await tx('sichtungen', 'readwrite', store => {
-    store.clear();
-    for (const sichtung of neueSichtungen) store.put(sichtung);
+  await txMehrere(['katzen', 'sichtungen'], 'readwrite', stores => {
+    stores.katzen.clear();
+    for (const katze of neueKatzen) stores.katzen.put(katze);
+    stores.sichtungen.clear();
+    for (const sichtung of neueSichtungen) stores.sichtungen.put(sichtung);
   });
 }
 

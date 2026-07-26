@@ -603,6 +603,161 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .chips-emoji .chip { font-size: 20px; padding: 6px 12px; }
 
+/* Kleine Zusätze an Feldbeschriftungen: „musst du nicht wissen" */
+.feld-locker {
+  font-weight: 700;
+  color: var(--tinte-leise);
+  opacity: .75;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.feld-hinweis {
+  font-size: 13px;
+  color: var(--tinte-leise);
+  line-height: 1.4;
+  margin-top: 8px;
+}
+.feld input[type="text"] + .feld-hinweis { margin-top: 10px; }
+/* Freitextfeld direkt unter einer Chip-Reihe (Fellfarbe selbst eintragen) */
+.chips + input[type="text"] { margin-top: 10px; }
+.chips-vorschlag { margin-top: 8px; }
+
+/* Ruhiger Trenner: ab hier ist alles freiwillig */
+.feld-trenner {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 2px dashed var(--linie);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--tinte-leise);
+  text-align: center;
+}
+
+/* ---------- Ausweis: Katze oder Kater ---------- */
+
+.ausweis { display: flex; gap: 8px; }
+.ausweis-feld {
+  flex: 1;
+  border: 2px solid var(--linie);
+  background: var(--karte);
+  border-radius: var(--radius-klein);
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--tinte-leise);
+  transition: transform .16s var(--feder), border-color .16s ease, color .16s ease;
+}
+.ausweis-feld:active { transform: scale(.95); }
+.ausweis-zeichen { font-size: 22px; line-height: 1.1; }
+.ausweis-wort { font-size: 13px; font-weight: 800; text-align: center; }
+.ausweis-zusatz { font-size: 11px; opacity: .8; }
+.ausweis-gewaehlt {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: rgba(255, 107, 157, .1);
+}
+
+/* ---------- Erkennungszeichen: Emoji und Wort ---------- */
+
+.chips-merkmal { gap: 6px; }
+/* Schmaler als die übrigen Chips: Es sind dreizehn, und sie sollen nicht den
+   halben Bildschirm füllen. So passen zwei bis drei in eine Reihe. */
+.chip-merkmal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-width: 1.5px;
+}
+.chip-emoji { font-size: 14px; }
+
+/* ---------- Foto-Filter zum Ansehen ---------- */
+/* Sie liest nicht, was der Filter tut — sie sieht es an ihrem eigenen Foto. */
+
+.filterwahl {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.filterwahl::-webkit-scrollbar { display: none; }
+.filterkachel {
+  flex: 0 0 auto;
+  width: 72px;
+  border: 0;
+  background: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: transform .16s var(--feder);
+}
+.filterkachel:active { transform: scale(.94); }
+.filterkachel-bild {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-klein);
+  overflow: hidden;
+  background: var(--linie);
+  border: 3px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+.filterkachel-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.filterkachel-text {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--tinte-leise);
+  text-align: center;
+  line-height: 1.2;
+}
+.filterkachel-gewaehlt .filterkachel-bild { border-color: var(--pink); }
+.filterkachel-gewaehlt .filterkachel-text { color: var(--pink); }
+
+/* ---------- Eigenes Hintergrundbild ---------- */
+
+.hintergrund-vorschau {
+  margin-top: 12px;
+  border-radius: var(--radius-klein);
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--linie);
+}
+.hintergrund-vorschau img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Das Bild liegt hinter allem, mit einem Schleier darüber — sonst wäre kein
+   Text mehr lesbar. Ohne gewähltes Bild greift keine dieser Regeln.
+   Die eigene Flächenfarbe des Körpers muss dabei weichen, sonst deckt sie das
+   Bild ab: Ebenen mit negativem z-index liegen hinter ihr. */
+body.mit-hintergrund { background: transparent; }
+
+body.mit-hintergrund::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background-image: var(--hintergrund);
+  background-size: cover;
+  background-position: center;
+}
+body.mit-hintergrund::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: rgba(255, 248, 242, .82);
+}
+@media (prefers-color-scheme: dark) {
+  body.mit-hintergrund::after { background: rgba(22, 18, 26, .84); }
+}
+
 .blatt-knoepfe { display: flex; gap: 10px; margin-top: 26px; }
 .blatt-knoepfe .knopf { flex: 1; }
 .knopf-breit { display: block; width: 100%; margin-top: 10px; }
@@ -740,6 +895,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--linie);
   touch-action: none;
   margin-top: 4px;
+  /* Bezugsgröße für die cqw-Maße der Sticker — gehört hierher, nicht ins JS. */
+  container-type: inline-size;
 }
 .sticker-buehne img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sticker-buehne .sticker { pointer-events: auto; cursor: grab; }
@@ -973,8 +1130,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
   animation: blacky-rein .32s var(--feder) both;
 }
 @keyframes blacky-rein { from { opacity: 0; transform: translate(-50%, 16px) scale(.9); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+/* Über einem offenen Blatt nach oben ausweichen — unten sind dort die Felder
+   und Knöpfe, die sie gerade braucht. */
+.blacky-oben {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+}
+
 .blacky-raus { animation: blacky-weg .25s ease both; }
 @keyframes blacky-weg { to { opacity: 0; transform: translate(-50%, 10px) scale(.95); } }
+.blacky-oben.blacky-raus { animation: blacky-weg-oben .25s ease both; }
+@keyframes blacky-weg-oben { to { opacity: 0; transform: translate(-50%, -10px) scale(.95); } }
 
 /* ---------- Ladeanzeige ---------- */
 
